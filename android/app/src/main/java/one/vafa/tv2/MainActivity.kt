@@ -8,6 +8,10 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -17,6 +21,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
@@ -77,6 +82,10 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(false)
     private var digits by mutableStateOf("")
     private var editing by mutableStateOf(false)
+    private var fullscreen by mutableStateOf(false)
+    private var interaction by mutableLongStateOf(0L)
+    private var wakingKey: Int? = null
+    private var wakingTouch = false
     private var pip by mutableStateOf(false)
     private var second by mutableStateOf<Channel?>(null)
     private var adding by mutableStateOf(false)
@@ -105,9 +114,27 @@ class MainActivity : ComponentActivity() {
                     when {
                         settings -> ServerSettings(library) { settings = false }
                         current != null && !adding -> {
-                            BackHandler { closePlayer() }
+                            BackHandler {
+                                if (fullscreen) revealControls() else closePlayer()
+                            }
+                            LaunchedEffect(current.id, second?.id, interaction, fullscreen, pip, player) {
+                                if (!current.radio && !pip && !fullscreen && player != null) {
+                                    delay(5000)
+                                    fullscreen = true
+                                }
+                            }
+                            DisposableEffect(fullscreen, pip) {
+                                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                                val types = WindowInsetsCompat.Type.systemBars()
+                                val hideBars = fullscreen && !pip
+                                if (hideBars) {
+                                    bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                    bars.hide(types)
+                                }
+                                onDispose { if (hideBars) bars.show(types) }
+                            }
                             if (player != null) Watch(current, second, player, library, pip,
-                                back = ::closePlayer, next = ::step,
+                                full = fullscreen, expand = { fullscreen = true }, back = ::closePlayer, next = ::step, replay = ::select,
                                 multi = { if (second != null) second = null else adding = true },
                                 picture = if (canPip() && !current.radio && second == null) ::enterPip else null)
                             else CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -174,6 +201,7 @@ class MainActivity : ComponentActivity() {
             adding = false
         } else {
             if (c.radio || second == c) second = null
+            fullscreen = false
             active = c
             play(c)
         }
@@ -181,6 +209,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closePlayer() {
+        fullscreen = false
         returnChannel = active?.id
         digits = ""
         second = null
@@ -189,12 +218,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun step(delta: Int) {
-        val list = library.channels
-        val index = list.indexOfFirst { it.id == active?.id }
-        for (i in 1..list.size) {
-            val c = list[Math.floorMod(index + i * delta, list.size)]
-            if (c.playable && c.radio == active?.radio && c != second) { select(c); return }
-        }
+        val current = active ?: return
+        val candidate = library.playbackSection(current).neighbor(current, delta, second)
+        if (candidate != null) select(candidate)
+        else message = "No other playable channels in this list"
     }
 
     private fun tune() {
@@ -204,7 +231,42 @@ class MainActivity : ComponentActivity() {
         lookupAndPlay { it.channels.getOrNull(number - 1)?.takeIf { c -> c.url != null } }
     }
 
+    private fun revealControls() {
+        fullscreen = false
+        interaction++
+    }
+
+    private fun watchingVideo() = active?.radio == false && !adding && !pip && !settings
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) wakingTouch = watchingVideo() && fullscreen
+        if (watchingVideo() && (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP))
+            revealControls()
+        if (wakingTouch) {
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
+                wakingTouch = false
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == wakingKey) {
+            if (event.action == KeyEvent.ACTION_UP) wakingKey = null
+            return true
+        }
+        if (watchingVideo() && event.action == KeyEvent.ACTION_DOWN && code != KeyEvent.KEYCODE_BACK) {
+            val hidden = fullscreen
+            revealControls()
+            // Consume the wake gesture so the focused button cannot fire on key-up.
+            if (hidden && (code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
+                    code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                    code == KeyEvent.KEYCODE_SPACE)) {
+                wakingKey = code
+                return true
+            }
+        }
         if (!settings && !editing && event.action == KeyEvent.ACTION_DOWN) {
             val key = event.keyCode
             when {
@@ -296,16 +358,19 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
         val sections = listOf(
             Section("All", "All channels", directory.channels),
             Section("Favorites", "Favorites", directory.channels.filter { it.id in library.favorites }),
-            Section("Recent", "Recent", library.recent.mapNotNull(directory.byId::get))
+            Section("Recent", "Last viewed", library.recent.mapNotNull(directory.byId::get))
         ) + directory.sections
         if (!adding) sections else sections.map { section ->
             section.copy(rows = section.rows.filter { it.playable && !it.radio && it.id != current })
         }
     }
+    val history = menu.first { it.key == "Recent" }
     val selected = menu.find { it.key == tab } ?: menu.first()
     var searching by rememberSaveable { mutableStateOf(false) }
     val home = !adding && selected.key == "All" && !searching && query.isEmpty()
-    val resume = library.recent.firstNotNullOfOrNull(directory.byId::get)
+    // Multi View's picker must not replace the primary player's category.
+    SideEffect { if (!adding) library.browsingSection = selected }
+    val resume = remember(selected, library.recent) { selected.lastViewed(library.recent) }
     val featured = if (home) resume ?: selected.rows.firstOrNull { it.playable } else null
     val visible = remember(selected, query, featured) {
         if (featured != null) listOf(featured) + selected.rows
@@ -331,8 +396,10 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
     // Give the feature its own grid key so the channel keeps its numbered position.
     fun cellKey(index: Int, channel: Channel) =
         if (featured != null && index == 0) "tv2:feature" else channel.id
+    var fromHistory by rememberSaveable { mutableStateOf(false) }
+    val restoreHistory = home && fromHistory && history.rows.isNotEmpty()
     var pending by remember {
-        mutableStateOf<String?>(if (home && lastCard == "tv2:feature" && featured?.id == returnChannel)
+        mutableStateOf<String?>(if (restoreHistory) "tv2:feature" else if (home && lastCard == "tv2:feature" && featured?.id == returnChannel)
             lastCard else returnChannel ?: lastCard ?: "")
     }
     val target = remember(pending, visible) {
@@ -489,9 +556,41 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                         }
                         true
                     }
-                    StationCard(channel, channel.id in library.favorites, card,
-                        home && index == 0, resume?.id == channel.id, wide) { select(channel) }
-                    if (target == index) {
+                    if (home && index == 0) {
+                        Column {
+                            StationCard(channel, channel.id in library.favorites, card,
+                                true, resume?.id == channel.id, wide) { select(channel) }
+                            if (history.rows.isNotEmpty()) {
+                                ShelfTitle("Last viewed")
+                                val shelf = androidx.compose.foundation.lazy.rememberLazyListState()
+                                val firstRecent = remember { FocusRequester() }
+                                LazyRow(state = shelf, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(history.rows, key = { it.id }) { recent ->
+                                        val slot = Modifier.width(if (wide) 158.dp else 132.dp)
+                                        val modifier = if (recent.id == history.rows.first().id)
+                                            slot.focusRequester(firstRecent) else slot
+                                        StationCard(recent, recent.id in library.favorites, modifier,
+                                            false, false, wide) {
+                                            fromHistory = true
+                                            library.browsingSection = history
+                                            select(recent)
+                                        }
+                                    }
+                                }
+                                if (restoreHistory && target == 0) LaunchedEffect(history.rows) {
+                                    shelf.scrollToItem(0)
+                                    withFrameNanos { }
+                                    firstRecent.requestFocus()
+                                    fromHistory = false
+                                    pending = null
+                                    restored()
+                                }
+                            }
+                            ShelfTitle("All channels")
+                        }
+                    } else StationCard(channel, channel.id in library.favorites, card,
+                        false, !home && resume?.id == channel.id, wide) { select(channel) }
+                    if (target == index && !restoreHistory) {
                         LaunchedEffect(cellId, pending) {
                             snapshotFlow { grid.layoutInfo.visibleItemsInfo.any { it.key == cellId } }.first { it }
                             if (pending != null) {
@@ -569,7 +668,7 @@ private fun StationCard(c: Channel, favorite: Boolean, card: Modifier, feature: 
             }
             if (feature) Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(.56f)
                 .padding(start = if (wide) 26.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(if (resume) "LAST PLAYED" else if (c.radio) "RADIO" else "LIVE TV",
+                Text(if (resume) "LAST VIEWED" else if (c.radio) "RADIO" else "LIVE TV",
                     color = Lime, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                 Text(c.name, fontSize = if (wide) 30.sp else 21.sp, lineHeight = if (wide) 33.sp else 23.sp,
                     color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -583,15 +682,23 @@ private fun StationCard(c: Channel, favorite: Boolean, card: Modifier, feature: 
                     Text("   ${c.number}", color = Muted, fontSize = 12.sp)
                 }
             }
+            if (resume && !feature) Text("Last viewed", color = Lime, fontSize = 10.sp,
+                lineHeight = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)
+                    .background(Ink.copy(alpha = .92f), Tile).padding(horizontal = 5.dp, vertical = 2.dp))
             if (favorite) Text("★", color = Lime, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
-        if (feature) Text("All channels", color = Color.White, fontSize = 20.sp,
-            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
-        else Row(Modifier.padding(top = 5.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        if (!feature) Row(Modifier.padding(top = 5.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(c.number.toString(), color = Muted, fontSize = 12.sp)
             Text(c.name, color = if (focused) Lime else Color.White, fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
     }
+}
+
+@Composable
+private fun ShelfTitle(label: String) {
+    Text(label, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
 }

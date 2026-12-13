@@ -44,6 +44,11 @@ class Library(app: Application) : AndroidViewModel(app) {
     var directory by mutableStateOf(Catalog(emptyList(), emptyList()))
         private set
     val channels get() = directory.channels
+    var browsingSection: Section? = null
+
+    fun playbackSection(channel: Channel): Section =
+        browsingSection?.takeIf { section -> section.rows.any { it.id == channel.id } }
+            ?: Section("All", "All channels", channels)
     var lastSync by mutableLongStateOf(0L)
         private set
     var busy by mutableStateOf(false)

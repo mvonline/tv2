@@ -154,3 +154,25 @@ fun localSearch(rows: List<Channel>, query: String): List<Channel> {
     val number = term.toIntOrNull()
     return rows.filter { if (number == null) term in it.tokens else it.number == number }
 }
+
+// Capture the browsing order before playback changes the recent list.
+fun Section.neighbor(current: Channel, delta: Int, second: Channel?): Channel? {
+    val index = rows.indexOfFirst { it.id == current.id }
+    if (index < 0) return null
+    for (offset in 1 until rows.size) {
+        val candidate = rows[Math.floorMod(index + delta * offset, rows.size)]
+        if (candidate.playable && candidate.radio == current.radio && candidate.id != second?.id)
+            return candidate
+    }
+    return null
+}
+
+fun Section.lastViewed(history: List<String>, current: Channel? = null, second: Channel? = null): Channel? {
+    val channels = rows.associateBy { it.id }
+    return history.firstNotNullOfOrNull { id ->
+        channels[id]?.takeIf {
+            it.playable && it.id != current?.id && it.id != second?.id &&
+                (current == null || it.radio == current.radio)
+        }
+    }
+}

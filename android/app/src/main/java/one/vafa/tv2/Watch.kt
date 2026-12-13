@@ -1,6 +1,5 @@
 package one.vafa.tv2
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -24,13 +23,11 @@ import coil.compose.AsyncImage
 
 @Composable
 fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, pip: Boolean,
-          back: () -> Unit, next: (Int) -> Unit, multi: () -> Unit, picture: (() -> Unit)?) {
+          full: Boolean, expand: () -> Unit, back: () -> Unit, next: (Int) -> Unit, replay: (Channel) -> Unit, multi: () -> Unit, picture: (() -> Unit)?) {
     val context = LocalContext.current
     var extra by remember { mutableStateOf<ExoPlayer?>(null) }
     var alternate by remember(second) { mutableStateOf(false) }
-    var full by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
-    BackHandler(full) { full = false }
     LifecycleStartEffect(second) {
         val secondary = second?.let {
             nativePlayer(context).apply {
@@ -56,16 +53,19 @@ fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val other = extra
-            if (other == null || second == null) Screen(channel, player, Modifier.fillMaxSize(), pip)
+            if (other == null || second == null) Screen(channel, player, Modifier.fillMaxSize(), pip, full)
             else if (maxWidth > maxHeight) Row {
-                Screen(channel, player, Modifier.weight(1f).fillMaxHeight(), pip)
-                Screen(second, other, Modifier.weight(1f).fillMaxHeight(), pip)
+                Screen(channel, player, Modifier.weight(1f).fillMaxHeight(), pip, full)
+                Screen(second, other, Modifier.weight(1f).fillMaxHeight(), pip, full)
             } else Column {
-                Screen(channel, player, Modifier.weight(1f).fillMaxWidth(), pip)
-                Screen(second, other, Modifier.weight(1f).fillMaxWidth(), pip)
+                Screen(channel, player, Modifier.weight(1f).fillMaxWidth(), pip, full)
+                Screen(second, other, Modifier.weight(1f).fillMaxWidth(), pip, full)
             }
         }
         if (!pip && !full) {
+            val previous = remember(channel, second, library.recent, library.directory) {
+                library.playbackSection(channel).lastViewed(library.recent, channel, second)
+            }
             val sound = if (alternate && second != null) second else channel
             Column(Modifier.fillMaxWidth().background(Ink).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -81,12 +81,15 @@ fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, 
                     item { Action("Channels", modifier = Modifier.focusRequester(first), click = back) }
                     item { Action("Prev") { next(-1) } }
                     item { Action("Next") { next(1) } }
+                    if (previous != null) item {
+                        Action("Last viewed · ${previous.number} ${previous.name}") { replay(previous) }
+                    }
                     item {
                         val saved = sound.id in library.favorites
                         Action(if (saved) "★ Saved" else "☆ Save", saved) { library.toggle(sound) }
                     }
                     if (!channel.radio) {
-                        item { Action("Full screen") { full = true } }
+                        item { Action("Full screen", click = expand) }
                         item { Action(if (second == null) "Multi View" else "Single view", click = multi) }
                         if (second != null) item { Action("Switch audio") { alternate = !alternate } }
                         if (picture != null) item { Action("PiP", click = picture) }
@@ -99,7 +102,7 @@ fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, 
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun Screen(channel: Channel, player: Player, modifier: Modifier, pip: Boolean) {
+private fun Screen(channel: Channel, player: Player, modifier: Modifier, pip: Boolean, full: Boolean) {
     var error by remember(channel) { mutableStateOf(player.playerError != null) }
     DisposableEffect(player, channel) {
         val listener = object : Player.Listener {
@@ -116,7 +119,7 @@ private fun Screen(channel: Channel, player: Player, modifier: Modifier, pip: Bo
                 keepScreenOn = !channel.radio
             } },
             modifier = Modifier.fillMaxSize(),
-            update = { it.player = player; it.useController = !pip },
+            update = { it.player = player; it.useController = !pip && !full },
             onRelease = { it.player = null }
         )
         if (channel.radio) AsyncImage(channel.logo, channel.name, Modifier.fillMaxWidth(.65f).height(110.dp))
