@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(false)
     private var digits by mutableStateOf("")
     private var editing by mutableStateOf(false)
-    private var fullscreen by mutableStateOf(false)
+    private var controlsHidden by mutableStateOf(false)
     private var interaction by mutableLongStateOf(0L)
     private var wakingKey: Int? = null
     private var wakingTouch = false
@@ -107,7 +107,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Lime, background = Ink,
                 surface = Panel, onPrimary = Ink, onSurface = Color.White)) {
-                Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
+                // Keep the video viewport independent of overlay visibility and system bar insets.
+                val edgeToEdge = watchingVideo() || pip
+                Box(Modifier.fillMaxSize().background(Ink)
+                    .then(if (edgeToEdge) Modifier else Modifier.safeDrawingPadding())) {
                     val screens = rememberSaveableStateHolder()
                     val current = active
                     val player = controller
@@ -115,18 +118,18 @@ class MainActivity : ComponentActivity() {
                         settings -> ServerSettings(library) { settings = false }
                         current != null && !adding -> {
                             BackHandler {
-                                if (fullscreen) revealControls() else closePlayer()
+                                if (controlsHidden) revealControls() else closePlayer()
                             }
-                            LaunchedEffect(current.id, second?.id, interaction, fullscreen, pip, player) {
-                                if (!current.radio && !pip && !fullscreen && player != null) {
+                            LaunchedEffect(current.id, second?.id, interaction, controlsHidden, pip, player) {
+                                if (!current.radio && !pip && !controlsHidden && player != null) {
                                     delay(5000)
-                                    fullscreen = true
+                                    controlsHidden = true
                                 }
                             }
-                            DisposableEffect(fullscreen, pip) {
+                            DisposableEffect(edgeToEdge, pip) {
                                 val bars = WindowCompat.getInsetsController(window, window.decorView)
                                 val types = WindowInsetsCompat.Type.systemBars()
-                                val hideBars = fullscreen && !pip
+                                val hideBars = edgeToEdge && !pip
                                 if (hideBars) {
                                     bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                                     bars.hide(types)
@@ -134,7 +137,7 @@ class MainActivity : ComponentActivity() {
                                 onDispose { if (hideBars) bars.show(types) }
                             }
                             if (player != null) Watch(current, second, player, library, pip,
-                                full = fullscreen, expand = { fullscreen = true }, back = ::closePlayer, next = ::step, replay = ::select,
+                                controlsHidden = controlsHidden, hideControls = { controlsHidden = true }, back = ::closePlayer, next = ::step, replay = ::select,
                                 multi = { if (second != null) second = null else adding = true },
                                 picture = if (canPip() && !current.radio && second == null) ::enterPip else null)
                             else CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -201,7 +204,7 @@ class MainActivity : ComponentActivity() {
             adding = false
         } else {
             if (c.radio || second == c) second = null
-            fullscreen = false
+            controlsHidden = false
             active = c
             play(c)
         }
@@ -209,7 +212,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closePlayer() {
-        fullscreen = false
+        controlsHidden = false
         returnChannel = active?.id
         digits = ""
         second = null
@@ -232,14 +235,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun revealControls() {
-        fullscreen = false
+        controlsHidden = false
         interaction++
     }
 
     private fun watchingVideo() = active?.radio == false && !adding && !pip && !settings
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) wakingTouch = watchingVideo() && fullscreen
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) wakingTouch = watchingVideo() && controlsHidden
         if (watchingVideo() && (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP))
             revealControls()
         if (wakingTouch) {
@@ -257,7 +260,7 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if (watchingVideo() && event.action == KeyEvent.ACTION_DOWN && code != KeyEvent.KEYCODE_BACK) {
-            val hidden = fullscreen
+            val hidden = controlsHidden
             revealControls()
             // Consume the wake gesture so the focused button cannot fire on key-up.
             if (hidden && (code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
@@ -634,11 +637,9 @@ private fun MenuItem(section: Section, active: Boolean, requester: FocusRequeste
 @Composable
 private fun HeaderIcon(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
                        busy: Boolean = false, click: () -> Unit) {
-    var focus by remember { mutableStateOf(false) }
-    IconButton(onClick = click, modifier = Modifier.onFocusChanged { focus = it.isFocused }
-        .background(if (focus) Color.White else Color.Transparent, Tile)) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        else Icon(icon, label, tint = if (focus) Ink else Color.White)
+    GlassButton(label, click) { tint ->
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = tint, strokeWidth = 2.dp)
+        else Icon(icon, null, tint = tint)
     }
 }
 

@@ -1,10 +1,10 @@
 # TV2 — channel guide, scraper & stack
 
-**[Download TV2 for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.2DEV-history/TV2-0.0.2DEV-history.apk)**
+**[Download TV2 for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.2DEV-glass/TV2-0.0.2DEV-glass.apk)**
 
 Android 7.0+ · 0.0.2DEV preview · 13 MB · [Setup and server settings](android/README.md)
 
-Open **Last viewed** on Home to revisit up to 24 channels. Next, Prev and CH+/CH− stay in the selected category. Video goes full screen after five seconds of inactivity. Tap or press OK to show controls again.
+Open **Last viewed** on Home to revisit up to 24 channels. Next, Prev and CH+/CH− stay in the selected category. Video stays full screen. [Translucent player controls](android/screenshots/TV2-glass.png) hide after five seconds of inactivity. Tap or press OK to bring them back without resizing the video.
 
 Search the offline catalog by name or number. Live playback requires an internet connection.
 

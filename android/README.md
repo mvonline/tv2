@@ -4,7 +4,7 @@ The Kotlin client uses Jetpack Compose and Media3 ExoPlayer. It runs on Android 
 
 ## Download the preview
 
-[Download TV2 0.0.2DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.2DEV-history/TV2-0.0.2DEV-history.apk) (13 MB). This build keeps the same version code as earlier 0.0.2DEV builds. Install the linked APK manually to get Last viewed, category navigation and automatic full screen.
+[Download TV2 0.0.2DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.2DEV-glass/TV2-0.0.2DEV-glass.apk) (13 MB). This build keeps the same version code as earlier 0.0.2DEV builds. Install the linked APK manually to get the new full-screen player controls.
 
 <img src="screenshots/TV2-TV.png" width="62%" alt="TV home with the Last viewed row and a right-hand category menu"> <img src="screenshots/TV2-Phone.png" width="26%" alt="Mobile home with a two-column channel grid">
 
@@ -27,7 +27,9 @@ The debug APK is for local installation. Use a private release signing key for d
 
 Home features the last channel played or the first playable channel on a fresh install. A horizontal Last viewed list shows up to 24 recently selected channels, newest first. The same list is available in the category menu. The complete numbered grid stays below it. Choosing a category opens its grid directly. The white frame indicates keyboard or remote focus. On TV use the refresh icon for manual sync. On phones open the menu to sync.
 
-Video enters full screen after five seconds of inactivity. Tap or press OK to reveal controls. Back reveals hidden controls first, then returns to browsing. Radio controls stay visible.
+Video stays full screen. Translucent icon controls appear over the video and hide after five seconds of inactivity. Tap or press OK to reveal them without resizing the picture. Back reveals hidden controls first, then returns to browsing. Radio controls stay visible. The previous channel’s logo opens that channel again.
+
+![Translucent icon controls over full-screen video](screenshots/TV2-glass.png)
 
 Next, Prev and remote CH+/CH− cycle through the category you opened, wrapping at either end. They skip unavailable channels, the second Multi View screen and channels of a different media type. Last viewed in the player returns to the previous eligible channel in that list. When playing from history, the original order stays fixed until you return to browsing.
 
