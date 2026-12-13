@@ -39,8 +39,9 @@ class ScraperTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_channels({"count": 1, "channels": [{"stream_url": url}]})
 
+    @patch("scrape.merge_epg")
     @patch("scrape.merge_iptv")
-    def test_failed_scrape_keeps_previous_file(self, _merge):
+    def test_failed_scrape_keeps_previous_file(self, _merge, epg):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "channels.json"
             old = {"page_url": self.page, "stream_url": self.url, "stream_type": "hls"}
@@ -49,6 +50,7 @@ class ScraperTests(unittest.TestCase):
                 "scrape.discover_channel_paths", return_value={self.path}
             ), patch("scrape.fetch", return_value="<html></html>") as fetch:
                 run(delay_s=0, out_path=out, categories=None, logo_dir=Path(tmp))
+                epg.assert_called_once()
                 self.assertEqual(json.loads(out.read_text())["channels"], [old])
                 before = out.read_bytes()
                 fetch.return_value = f'<video src="{self.url}`;"></video>'

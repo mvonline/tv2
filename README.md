@@ -309,6 +309,8 @@ Full crawl (paths from `backend/config.py` → `CATEGORY_PATHS`):
 python backend/scrape.py --delay 1 -o backend/data/channels.json
 ```
 
+Full crawls also refresh the 37 reviewed stations in `backend/persiana_epg.py` from [final.m3u](https://raw.githubusercontent.com/Samhouston010/persiana-tv-epg/main/final.m3u). The scraper checks live HLS media or radio audio before adding a station. If a probe or the playlist fails, it retains the previous entry when available. It skips duplicate names, slugs and stream URLs. The `source_playlist` field identifies the feed, while `page_url` is a stable route ID for the web and Android channel lists.
+
 Assign topics (name/slug heuristics):
 
 ```powershell

@@ -25,6 +25,7 @@ from config import (
 )
 from extract_stream import extract_channel_page
 from iptv_channels import merge_iptv
+from persiana_epg import merge_epg
 from logos import download_channel_logo
 from validate_channels import validate_channels
 
@@ -214,6 +215,7 @@ def run(
     # A successful secondary feed must not mask a failed primary scrape.
     if categories is None and any(c.get("stream_url") for c in channels):
         merge_iptv(channels, previous)
+        merge_epg(channels, previous)
 
     payload = {
         "source": BASE_URL,
