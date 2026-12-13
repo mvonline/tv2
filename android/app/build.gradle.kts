@@ -10,8 +10,8 @@ android {
         applicationId = "one.vafa.tv2"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "0.0.2DEV"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -23,6 +23,7 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core:1.7.8")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
@@ -36,3 +37,21 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250107")
 }
+
+// Package the same station and path rules that the web client imports.
+val topicAssets = tasks.register<Sync>("topicAssets") {
+    from("../../backend/topic_rules.json")
+    from("../../backend/data/channels.json")
+    // Only ship artwork referenced by the bundled directory, not the entire logo archive.
+    val seed = file("../../backend/data/channels.json")
+    val rows = (groovy.json.JsonSlurper().parseText(seed.readText()) as Map<*, *>)["channels"] as List<*>
+    val paths = rows.mapNotNull { (it as Map<*, *>)["logo"] as? String }
+        .filter { it.startsWith("logo/") }.map { it.removePrefix("logo/") }
+    from("../../logo") {
+        into("logo")
+        include(paths)
+    }
+    into(layout.buildDirectory.dir("generated/topicAssets"))
+}
+android.sourceSets["main"].assets.srcDir(topicAssets)
+tasks.named("preBuild") { dependsOn(topicAssets) }

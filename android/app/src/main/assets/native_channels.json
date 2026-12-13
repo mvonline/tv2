@@ -1,0 +1,62 @@
+[
+  {
+    "name": "DAZN Combat",
+    "slug": "dazn-combat",
+    "page_url": "https://iptv-org.github.io/iptv/android/dazn-combat",
+    "stream_url": "https://jmp2.uk/plu-64d626ac9b414d000820e2fc.m3u8",
+    "stream_type": "hls",
+    "media_type": "tv",
+    "ai_category": "sport",
+    "logo": "logo/android-dazn-combat.png"
+  },
+  {
+    "name": "DAZN Darts",
+    "slug": "dazn-darts",
+    "page_url": "https://iptv-org.github.io/iptv/android/dazn-darts",
+    "stream_url": "https://jmp2.uk/plu-64b67f0424ade50008a3be17.m3u8",
+    "stream_type": "hls",
+    "media_type": "tv",
+    "ai_category": "sport",
+    "logo": "logo/android-dazn-darts.png"
+  },
+  {
+    "name": "DAZN Heldinnen",
+    "slug": "dazn-heldinnen",
+    "page_url": "https://iptv-org.github.io/iptv/android/dazn-heldinnen",
+    "stream_url": "https://jmp2.uk/plu-64afe50c5dc16600087f3227.m3u8",
+    "stream_type": "hls",
+    "media_type": "tv",
+    "ai_category": "sport",
+    "logo": "logo/android-dazn-heldinnen.png"
+  },
+  {
+    "name": "Di TV",
+    "slug": "di-tv",
+    "page_url": "https://iptv-org.github.io/iptv/android/di-tv",
+    "stream_url": "https://cdn0-03837-liveedge0.dna.ip-only.net/03837-liveedge0/smil:03837-tx4/playlist.m3u8",
+    "stream_type": "hls",
+    "media_type": "tv",
+    "ai_category": "news",
+    "logo": "logo/android-di-tv.svg"
+  },
+  {
+    "name": "Expressen TV",
+    "slug": "expressen-tv",
+    "page_url": "https://iptv-org.github.io/iptv/android/expressen-tv",
+    "stream_url": "https://cdn0-03837-liveedge0.dna.ip-only.net/03837-liveedge0/smil:03837-tx2/playlist.m3u8",
+    "stream_type": "hls",
+    "media_type": "tv",
+    "ai_category": "news",
+    "logo": "logo/android-expressen-tv.svg"
+  },
+  {
+    "name": "True Crime från Viaplay",
+    "slug": "true-crime-viaplay",
+    "page_url": "https://iptv-org.github.io/iptv/android/true-crime-viaplay",
+    "stream_url": "https://jmp2.uk/plu-645cb7857cb4b1000859c57c.m3u8",
+    "stream_type": "hls",
+    "media_type": "tv",
+    "ai_category": "series",
+    "logo": "logo/android-true-crime-viaplay.png"
+  }
+]

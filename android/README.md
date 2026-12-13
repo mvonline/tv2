@@ -13,6 +13,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The debug APK is for local installation. Use a private release signing key for distribution.
 
+## Browsing and sync
+
+The vertical category menu is on the right. On a phone, tap ☰ or swipe from the right. Select the magnifying glass to open search. On TV, press Right from the last card in a row to enter the menu and Left to return to the grid. Search filters the selected list locally by name or number. TV channel numbers are shared across categories. Back from playback focuses the last channel in the grid, or the first available result if the current filter excludes it.
+
+Typing and browsing use the local catalog. Submitting a search checks all local channels if the current section has no matches. If a submitted search or channel number is missing locally, the app syncs the catalog once and retries locally. Search text stays on the device. Opening a channel with no stream URL also triggers one refresh.
+
+Each server has its own cached catalog and category settings. On opening the app, cached channels appear first. The app refreshes after 30 minutes while visible or on the next visit. Sync forces an immediate refresh. A failed refresh keeps the previous catalog. The APK includes the default catalog, its logos and the web client's category rules for offline use before the first sync. Categories are computed locally. Sync reads data/channels.json and downloads missing artwork in the background. Optional categories and channel_config fields in that JSON update saved overrides. There are no separate category API calls. Live playback still requires network access.
+
+Android adds the feeds in app/src/main/assets/native_channels.json from the IPTV-org playlist after the server channels, skipping matching stream URLs or slugs. Some feeds have limited schedules or regional availability.
+
 ## Change servers
 
 Open Settings, enter a full base URL, then choose Test & save. The app checks the catalog before switching. Default fills in https://tv2.vafa.one. Choose Test & save to restore it.
