@@ -8,7 +8,6 @@ import {
 } from "@/components/AudioVisualizer"
 import { RadioNameArt } from "@/components/RadioNameArt"
 import { hlsPlaybackUrl } from "@/lib/hlsProxyUrl"
-import { createAutoplayKeeper, type AutoplayKeeper } from "@/lib/autoplay"
 import type { AmbilightSettings } from "@/components/VideoPlayer"
 
 type Props = {
@@ -19,17 +18,8 @@ type Props = {
   ambilight?: AmbilightSettings
 }
 
-/** Upstream statuses that will never succeed on retry. */
-const PERMANENT_UPSTREAM_STATUSES = new Set([400, 401, 403, 404, 410, 451])
-
-/** hls.js error details that mean the playlist itself could not be loaded. */
-const PLAYLIST_ERROR_DETAILS = new Set<string>([
-  "manifestLoadError",
-  "manifestParsingError",
-  "levelLoadError",
-  "levelEmptyError",
-])
-
+const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
 
 function resetMedia(media: HTMLMediaElement) {
   media.pause()
@@ -44,12 +34,12 @@ export function RadioPlayer({
   ambilight,
 }: Props) {
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null)
-  const hlsRef = useRef<Hls | null>(null)
+  const playRef = useRef<(() => void) | null>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   const levelsRef = useRef<Float32Array | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
-  const keeperRef = useRef<AutoplayKeeper | null>(null)
+  const [buffering, setBuffering] = useState(false)
 
   const url = channel.stream_url
   const isHls =
@@ -63,127 +53,95 @@ export function RadioPlayer({
   )
 
   useEffect(() => {
-    setError(null)
     const audio = audioEl
     if (!audio || !url || isIframe) return
-    setIsPlaying(!audio.paused)
-
-    const syncPlaying = () => setIsPlaying(!audio.paused)
-    audio.addEventListener("play", syncPlaying)
-    audio.addEventListener("playing", syncPlaying)
-    audio.addEventListener("pause", syncPlaying)
-    audio.addEventListener("ended", syncPlaying)
-
     const source = isHls ? (hlsUrl ?? url) : url
+    const nativeHls = audio.canPlayType("application/vnd.apple.mpegurl")
+    const useHlsJs = isHls && !(appleMobile && nativeHls) && Hls.isSupported()
+    let hls: Hls | undefined
+    let disposed = false
+    let failed = false
+    let timeout = 0
 
-    const detachSyncListeners = () => {
-      audio.removeEventListener("play", syncPlaying)
-      audio.removeEventListener("playing", syncPlaying)
-      audio.removeEventListener("pause", syncPlaying)
-      audio.removeEventListener("ended", syncPlaying)
+    const stopWaiting = () => {
+      window.clearTimeout(timeout)
+      setBuffering(false)
+    }
+    const fail = () => {
+      failed = true
+      stopWaiting()
+      audio.pause()
+      hls?.stopLoad()
+      setIsPlaying(false)
+      setError("Station unavailable. Tap Retry to reconnect.")
+    }
+    const wait = () => {
+      if (failed || disposed || audio.paused) return
+      setBuffering(true)
+      window.clearTimeout(timeout)
+      timeout = window.setTimeout(fail, 20000)
+    }
+    const playing = () => {
+      stopWaiting()
+      setIsPlaying(true)
+      setError(null)
+    }
+    const paused = () => {
+      stopWaiting()
+      setIsPlaying(false)
+    }
+    const play = () => {
+      if (disposed) return
+      setError(null)
+      if (failed || audio.error || audio.ended) {
+        failed = false
+        if (hls) {
+          hls.loadSource(source)
+          hls.startLoad(-1)
+        } else audio.load()
+      }
+      // Keep play() on the gesture call stack. Muted autoplay is useless for radio.
+      const started = audio.play()
+      wait()
+      started?.catch((reason: DOMException) => {
+        if (disposed || failed || reason.name === "AbortError") return
+        if (reason.name === "NotAllowedError") paused()
+        else fail()
+      })
     }
 
-    if (isHls && Hls.isSupported()) {
-      // Workers unreliable on TV Chromium builds; buffer limits prevent OOM.
-      const hls = new Hls({
-        enableWorker: false,
-        lowLatencyMode: true,
-        maxBufferLength: 15,
-        maxMaxBufferLength: 20,
-        maxBufferSize: 8 * 1024 * 1024,
+    paused()
+    setError(null)
+    playRef.current = play
+    audio.addEventListener("playing", playing)
+    audio.addEventListener("waiting", wait)
+    audio.addEventListener("pause", paused)
+    audio.addEventListener("ended", paused)
+    audio.addEventListener("error", fail)
+    if (useHlsJs) {
+      hls = new Hls({ enableWorker: false, maxBufferLength: 15, maxBufferSize: 8 * 1024 * 1024 })
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal) fail()
       })
-      const keeper = createAutoplayKeeper(audio, {
-        onStalled: () => {
-          hls.startLoad(-1)
-        },
-      })
-      keeperRef.current = keeper
-      hlsRef.current = hls
       hls.loadSource(source)
       hls.attachMedia(audio)
-      hls.on(Hls.Events.MANIFEST_PARSED, () => keeper.attempt())
-      hls.on(Hls.Events.MEDIA_ATTACHED, () => keeper.attempt())
-      let networkRetryTimer = 0
-      let networkRetries = 0
-      hls.on(Hls.Events.ERROR, (_, data) => {
-        if (!data.fatal) return
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hls.recoverMediaError()
-          keeper.attempt()
-          return
-        }
-        const upstreamStatus = data.response?.code
-        if (
-          typeof upstreamStatus === "number" &&
-          PERMANENT_UPSTREAM_STATUSES.has(upstreamStatus) &&
-          PLAYLIST_ERROR_DETAILS.has(data.details as string)
-        ) {
-          setError("This station is offline (the source is no longer available).")
-          return
-        }
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 5) {
-          const delay = Math.min(8000, 1000 * 2 ** networkRetries)
-          networkRetries += 1
-          window.clearTimeout(networkRetryTimer)
-          networkRetryTimer = window.setTimeout(() => {
-            hls.loadSource(source)
-            hls.startLoad(-1)
-            keeper.attempt()
-          }, delay)
-          return
-        }
-        setError(
-          channel.requires_proxy
-            ? "Stream blocked (proxy required). This host may not allow playback outside the original site."
-            : "Playback error. Try again later.",
-        )
-      })
-      keeper.attempt()
-      return () => {
-        window.clearTimeout(networkRetryTimer)
-        keeper.stop()
-        keeperRef.current = null
-        detachSyncListeners()
-        hls.detachMedia()
-        hls.destroy()
-        hlsRef.current = null
-        resetMedia(audio)
-      }
-    }
-
-    if (isHls && audio.canPlayType("application/vnd.apple.mpegurl")) {
-      const keeper = createAutoplayKeeper(audio, {
-        onStalled: () => audio.load(),
-      })
-      keeperRef.current = keeper
+    } else {
       audio.src = source
-      keeper.attempt()
-      return () => {
-        keeper.stop()
-        keeperRef.current = null
-        detachSyncListeners()
-        resetMedia(audio)
-      }
     }
-
-    if (!isHls) {
-      const keeper = createAutoplayKeeper(audio, {
-        onStalled: () => audio.load(),
-      })
-      keeperRef.current = keeper
-      audio.src = url
-      keeper.attempt()
-      return () => {
-        keeper.stop()
-        keeperRef.current = null
-        detachSyncListeners()
-        resetMedia(audio)
-      }
+    play()
+    return () => {
+      disposed = true
+      window.clearTimeout(timeout)
+      playRef.current = null
+      audio.removeEventListener("playing", playing)
+      audio.removeEventListener("waiting", wait)
+      audio.removeEventListener("pause", paused)
+      audio.removeEventListener("ended", paused)
+      audio.removeEventListener("error", fail)
+      hls?.destroy()
+      resetMedia(audio)
     }
-
-    setError("HLS is not supported in this browser.")
-    return undefined
-  }, [channel, url, hlsUrl, isHls, isIframe, channel.requires_proxy, audioEl])
+  }, [url, hlsUrl, isHls, isIframe, audioEl])
 
   const streamKey = `${channel.page_url}|${url ?? ""}`
   const ambilightEnabled = Boolean(ambilight?.enabled)
@@ -191,20 +149,14 @@ export function RadioPlayer({
   const togglePlayback = useCallback(() => {
     const audio = audioEl
     if (!audio) return
-    if (audio.paused) {
+    if (audio.paused || error) {
+      audio.muted = muted
       window.dispatchEvent(new Event(RESUME_AUDIO_VISUALIZER_EVENT))
-      keeperRef.current?.setUserPaused(false)
-      const started = audio.play()
-      if (started && typeof started.catch === "function") {
-        started.catch(() => {
-          /* Browser policy may block unmuted playback. */
-        })
-      }
+      playRef.current?.()
     } else {
-      keeperRef.current?.setUserPaused(true)
       audio.pause()
     }
-  }, [audioEl])
+  }, [audioEl, muted, error])
 
   const syncAmbilightLevels = useCallback(
     (levels: ArrayLike<number>) => {
@@ -314,9 +266,8 @@ export function RadioPlayer({
         />
         <AudioVisualizer
           audio={audioEl}
-          decorative={false}
+          decorative={appleMobile || !isHls}
           streamKey={streamKey}
-          streamUrl={isHls ? (hlsUrl ?? url ?? undefined) : (url ?? undefined)}
           onLevels={syncAmbilightLevels}
         />
       </div>
@@ -325,26 +276,25 @@ export function RadioPlayer({
           type="button"
           className="radio-play-btn"
           onClick={togglePlayback}
-          aria-label={isPlaying ? "Pause radio" : "Play radio"}
-          title={isPlaying ? "Pause" : "Play"}
+          aria-label={error ? "Retry radio" : isPlaying || buffering ? "Pause radio" : "Play radio"}
+          title={error ? "Retry" : isPlaying || buffering ? "Pause" : "Play"}
         >
-          {isPlaying ? (
+          {isPlaying || buffering ? (
             <Pause size={20} strokeWidth={2.4} aria-hidden />
           ) : (
             <Play size={20} strokeWidth={2.4} aria-hidden />
           )}
-          <span>{isPlaying ? "Pause" : "Play"}</span>
+          <span>{error ? "Retry" : buffering ? "Connecting…" : isPlaying ? "Pause" : "Play"}</span>
         </button>
         <audio
-          key={streamKey}
+          key={appleMobile ? "native" : streamKey}
           ref={setAudioEl}
           className="radio-audio-el"
-          autoPlay
+          preload="none"
           muted={muted}
-          crossOrigin="anonymous"
         />
       </div>
-      {error && <p className="video-error radio-shell__error">{error}</p>}
+      {error && <p role="status" className="radio-shell__error">{error}</p>}
     </div>
   )
 }

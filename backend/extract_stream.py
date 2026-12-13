@@ -150,7 +150,7 @@ def extract_channel_page(html: str, page_url: str) -> dict[str, Any]:
     # Regex fallback for m3u8 in inline scripts (if markup changes)
     if not out["stream_url"]:
         m = re.search(
-            r'https?://[^\s"\'<>]+\.m3u8[^\s"\'<>]*',
+            r'https?://[^\s"\'<>`]+\.m3u8[^\s"\'<>`]*',
             html,
             re.IGNORECASE,
         )

@@ -119,6 +119,11 @@ export function useTvRemote(handlers: TvRemoteHandlers) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
+      if (t?.matches("input[type=search]") && e.key === "ArrowDown") {
+        const scope = t.closest(".watch-sidebar") ?? document.querySelector(".home-main")
+        if (scope && moveChannelFocus(scope, t, e.key)) e.preventDefault()
+        return
+      }
       if (
         t &&
         (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)
@@ -127,14 +132,31 @@ export function useTvRemote(handlers: TvRemoteHandlers) {
       }
 
       const h = handlersRef.current
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.key.startsWith("Arrow") && !e.shiftKey) {
+        const scope = t?.closest(".home-main, .watch-sidebar") ??
+          (t === document.body ? document.querySelector(".home-main") : null)
+        if (scope && moveChannelFocus(scope, t, e.key)) {
+          e.preventDefault()
+          return
+        }
+      }
+      if (e.key === "Enter" && !bufferRef.current && t === document.body) {
+        const first = document.querySelector<HTMLAnchorElement>(".home-main a[href*='/watch/']")
+        if (first) {
+          e.preventDefault()
+          first.click()
+          return
+        }
+      }
 
-      if (isChannelUpKey(e)) {
+      if (h.onChannelUp && isChannelUpKey(e)) {
         e.preventDefault()
         h.onChannelUp?.()
         clearBuffer()
         return
       }
-      if (isChannelDownKey(e)) {
+      if (h.onChannelDown && isChannelDownKey(e)) {
         e.preventDefault()
         h.onChannelDown?.()
         clearBuffer()
@@ -189,4 +211,38 @@ export function useTvRemote(handlers: TvRemoteHandlers) {
     submitDigits,
     backspaceDigit,
   }
+}
+
+// Use the rendered card positions so the same D-pad works across grid widths,
+// list layouts, and partially filled rows at category boundaries.
+function moveChannelFocus(scope: Element, current: HTMLElement | null, key: string) {
+  const links = Array.from(scope.querySelectorAll<HTMLAnchorElement>("a[href*='/watch/']"))
+  if (!links.length) return false
+  let next = links[0]
+  if (current && links.includes(current as HTMLAnchorElement)) {
+    const rect = current.getBoundingClientRect()
+    const vertical = key === "ArrowDown" || key === "ArrowUp"
+    const sign = key === "ArrowDown" || key === "ArrowRight" ? 1 : -1
+    let best = Infinity
+    next = current as HTMLAnchorElement
+    for (const link of links) {
+      const r = link.getBoundingClientRect()
+      const dx = r.left - rect.left
+      const dy = r.top - rect.top
+      const forward = sign * (vertical ? dy : dx)
+      if (forward < 2 || (!vertical && Math.abs(dy) > rect.height / 2)) continue
+      const score = forward + Math.abs(vertical ? dx : dy)
+      if (score < best) {
+        best = score
+        next = link
+      }
+    }
+    if (next === current && key === "ArrowUp") {
+      const search = scope.closest(".home-guide, .watch-sidebar")?.querySelector<HTMLInputElement>("input[type=search]")
+      if (search) { search.focus(); return true }
+    }
+  }
+  next.focus({ preventScroll: true })
+  next.scrollIntoView({ block: "nearest", inline: "nearest" })
+  return true
 }

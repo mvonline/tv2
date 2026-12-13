@@ -1,20 +1,4 @@
-"""
-Standalone HLS proxy for gg.* hosts (same Origin + Referer as aparatchii.com).
-
-Run: uvicorn hls_proxy:app --host 127.0.0.1 --port 8787
-
-Frontend: VITE_HLS_PROXY_BASE=http://127.0.0.1:8787/proxy/hls
-
-Latency notes (measured against gg.hls2.xyz):
-  * A cold TLS connection costs 170-2800 ms; a pooled one ~100 ms. Connection
-    reuse is by far the biggest win, so one long-lived AsyncClient is shared.
-  * Startup is serial: master playlist -> media playlist -> first segment.
-    Segments are ~4 MB at TARGETDURATION 10, so the live-edge segment is
-    prefetched while the client is still parsing the playlist it was named in.
-  * Media playlists are re-requested by every viewer every ~10 s and are
-    identical between them, so they get a sub-target-duration micro-cache with
-    single-flight coalescing. Segments are immutable and get an LRU cache.
-"""
+"""HLS gateway for provider playlists and media, with bounded segment caching."""
 
 from __future__ import annotations
 
@@ -25,10 +9,11 @@ import re
 import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
+from urllib.parse import urlencode, urljoin, urlparse
 
 import httpx
-from fastapi import APIRouter, FastAPI, Query, Request, Response
+import aparatchii
+from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
@@ -77,37 +62,11 @@ SEGMENT_CACHE_MAX_BYTES = (
 # needs a second copy while its chunks are joined.  Bound those accumulators;
 # streams that cannot reserve a slot are still proxied, just not cached.
 MAX_ACTIVE_SEGMENT_BUFFERS = _nonnegative_env_int("HLS_MAX_SEGMENT_BUFFERS", 2)
-# hls.js starts at the live edge and buffers liveSyncDurationCount segments, so
-# warming only the last one still left the second fetch paying full latency.
-PREFETCH_SEGMENTS = 2
-# Keep a warm TLS socket (and warm playlist) for recently watched channels: a
-# cold handshake to the CDN measured 170-2800 ms versus ~100 ms pooled.
-WARM_INTERVAL_S = 45.0
-WARM_IDLE_EVICT_S = 300.0
-WARM_MAX_CHANNELS = 8
-
-# Nimble mints a fresh ?nimblesessionid= on every master-playlist fetch and
-# embeds it in every media-playlist and segment URL. The bytes behind those URLs
-# are identical between sessions (verified: one segment, two session ids, same
-# sha256), so caching on the raw URL meant a key that was unique per viewer per
-# reload — the cache almost never hit for anyone but the viewer who filled it.
-# Cache keys therefore drop these params, while upstream still gets the original
-# URL because segments 404 without a session id.
-_VOLATILE_QUERY_PARAMS = frozenset({"nimblesessionid"})
-
-
-def _strip_volatile_query(url: str) -> str:
-    parsed = urlparse(url)
-    if not parsed.query:
-        return url
-    kept = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
-            if k.lower() not in _VOLATILE_QUERY_PARAMS]
-    return urlunparse(parsed._replace(query=urlencode(kept)))
 
 
 def cache_key(url: str) -> str:
-    """Session-independent identity of an upstream resource."""
-    return _strip_volatile_query(url)
+    # Provider signatures and session IDs are part of the resource identity.
+    return url
 
 
 UPSTREAM_HEADERS = {
@@ -190,7 +149,7 @@ async def aclose_client() -> None:
 # url -> (expires_at, content type, body); ordered oldest-first for LRU eviction
 _segment_cache: "OrderedDict[str, tuple[float, str, bytes]]" = OrderedDict()
 _segment_cache_bytes = 0
-_segment_prefetching: set[str] = set()
+
 _active_segment_buffers = 0
 # key -> completion of the one upstream download currently filling this segment.
 # Followers wait briefly for that shared result instead of stampeding the CDN.
@@ -252,16 +211,12 @@ def _invalidate_manifests_for(segment_url: str) -> None:
 
 
 async def _fetch_upstream_manifest(url: str) -> tuple[str, str]:
-    """
-    Fetch a playlist and cache it. Session params are dropped on the way out:
-    `chunks.m3u8` serves fine without one (verified), so every viewer shares a
-    single canonical fetch instead of minting a private session each.
-    """
     client = await get_client()
-    r = await client.get(
-        _strip_volatile_query(url),
-        headers=upstream_headers(urlparse(url).netloc),
-    )
+    target = urlparse(url)
+    upstream = url
+    if target.netloc == aparatchii.HOST and target.path.endswith("/playlist.m3u8") and not target.query:
+        upstream = await aparatchii.resolve_master(client, url)
+    r = await client.get(upstream, headers=upstream_headers(target.netloc))
     r.raise_for_status()
     body = r.text
     resolved = str(r.url) or url
@@ -348,7 +303,6 @@ def runtime_stats() -> dict[str, int]:
         "segment_coalesced_requests": _segment_coalesced_requests,
         "segment_upstream_requests": _segment_upstream_requests,
         "manifest_cache_entries": len(_manifest_cache),
-        "warm_channels": len(_warm_targets),
     }
 
 
@@ -368,6 +322,12 @@ def proxy_base_url(request: Request) -> str:
     return f"{scheme}://{netloc}{path}"
 
 
+def proxy_link(base: str, url: str) -> str:
+    if urlparse(url).netloc == aparatchii.HOST:
+        return f"{base}?ref={aparatchii.remember(url)}"
+    return f"{base}?{urlencode({'url': url})}"
+
+
 def rewrite_line(line: str, playlist_base: str, proxy_self: str) -> str:
     trimmed = line.strip()
     if not trimmed:
@@ -380,7 +340,7 @@ def rewrite_line(line: str, playlist_base: str, proxy_self: str) -> str:
             abs_u = urljoin(playlist_base, inner)
             p = urlparse(abs_u)
             if allowed_host(p.netloc):
-                prox = f'{proxy_self}?{urlencode({"url": abs_u})}'
+                prox = proxy_link(proxy_self, abs_u)
                 return trimmed.replace(m.group(0), f'URI="{prox}"')
         except Exception:
             pass
@@ -392,7 +352,7 @@ def rewrite_line(line: str, playlist_base: str, proxy_self: str) -> str:
         abs_u = urljoin(playlist_base, trimmed)
         p = urlparse(abs_u)
         if allowed_host(p.netloc):
-            return f'{proxy_self}?{urlencode({"url": abs_u})}'
+            return proxy_link(proxy_self, abs_u)
     except Exception:
         pass
 
@@ -406,170 +366,14 @@ def rewrite_playlist(body: str, playlist_url: str, proxy_self: str) -> str:
     return "\n".join(lines)
 
 
-def segment_urls(body: str, playlist_url: str) -> list[str]:
-    """Absolute, proxyable media URLs listed in a playlist, in playlist order."""
-    out: list[str] = []
-    for line in body.splitlines():
-        trimmed = line.strip()
-        if not trimmed or trimmed.startswith("#"):
-            continue
-        try:
-            abs_u = urljoin(playlist_url, trimmed)
-        except Exception:
-            continue
-        if allowed_host(urlparse(abs_u).netloc):
-            out.append(abs_u)
-    return out
-
-
-# ── Prefetch ─────────────────────────────────────────────────────────────────
-
-_prefetch_tasks: set[asyncio.Task] = set()
-
-
-async def _prefetch_segment(url: str, key: str) -> None:
-    """Warm the cache for a segment the client is about to ask for."""
-    global _active_upstream_segments, _segment_upstream_requests
-    if key in _segment_inflight:
-        _segment_prefetching.discard(key)
-        return
-    reserved = _reserve_segment_buffer()
-    if not reserved:
-        _segment_prefetching.discard(key)
-        return
-    future = asyncio.get_running_loop().create_future()
-    _segment_inflight[key] = future
-    cached = False
-    _active_upstream_segments += 1
-    _segment_upstream_requests += 1
-    try:
-        client = await get_client()
-        async with client.stream(
-            "GET", url, headers=upstream_headers(urlparse(url).netloc)
-        ) as r:
-            if r.status_code != 200:
-                return
-            content_length = r.headers.get("content-length")
-            if content_length and int(content_length) > SEGMENT_MAX_BYTES:
-                return
-            chunks: list[bytes] = []
-            total = 0
-            async for chunk in r.aiter_bytes(SEGMENT_CHUNK):
-                total += len(chunk)
-                if total > SEGMENT_MAX_BYTES:
-                    return
-                chunks.append(chunk)
-            if chunks:
-                ctype = r.headers.get("content-type") or "application/octet-stream"
-                cached = _segment_store(url, ctype, b"".join(chunks))
-    except Exception:
-        pass  # Prefetch is best-effort; the real request will fetch it.
-    finally:
-        _active_upstream_segments -= 1
-        _finish_segment_inflight(key, future, cached)
-        _release_segment_buffer()
-        _segment_prefetching.discard(key)
-
-
-def schedule_live_edge_prefetch(
-    body: str,
-    playlist_url: str,
-    *,
-    segments: bool = True,
-) -> None:
-    """
-    After serving a media playlist, start fetching the segments the player will
-    ask for next. hls.js begins at the live edge and buffers
-    `liveSyncDurationCount` segments, so warm that many from the end.
-
-    `segments=False` warms playlists only. The warm-keep loop must use it: at the
-    measured 2.08 Mbps mean bitrate a segment is ~2.6 MB, so prefetching two per
-    channel every 45 s across 8 idle channels burns ~7.4 Mbps of CDN egress for
-    streams nobody is watching. Playlists alone cost ~44 B/s.
-    """
-    urls = segment_urls(body, playlist_url)
-    if not urls:
-        return
-    if ".m3u" in urls[-1].lower():
-        # Master playlist: entries are playlists. Fetching the variant now turns
-        # the player's next request — an unavoidable extra round trip before any
-        # media arrives — into a cache hit.
-        _spawn(_prefetch_manifest(urls[-1], segments=segments))
-        return
-    if not segments:
-        return
-    for target in urls[-PREFETCH_SEGMENTS:]:
-        key = cache_key(target)
-        if key in _segment_prefetching or _segment_cached(target) is not None:
-            continue
-        _segment_prefetching.add(key)
-        _spawn(_prefetch_segment(target, key))
-
-
-async def _prefetch_manifest(url: str, *, segments: bool = True) -> None:
-    """Warm a variant playlist named by a master playlist, and its live edge."""
-    if _manifest_cached(cache_key(url)) is not None:
-        return
-    try:
-        body, resolved = await _fetch_upstream_manifest(url)
-    except Exception:
-        return  # Best effort; the player's own request will fetch it.
-    schedule_live_edge_prefetch(body, resolved, segments=segments)
+_refresh_tasks: set[asyncio.Task] = set()
 
 
 def _spawn(coro) -> None:
     """Run a background task, holding a reference so it is not GC'd mid-flight."""
     task = asyncio.create_task(coro)
-    _prefetch_tasks.add(task)
-    task.add_done_callback(_prefetch_tasks.discard)
-
-
-# ── Keeping recently watched channels warm ───────────────────────────────────
-
-# master playlist url -> last time a viewer asked for it
-_warm_targets: "OrderedDict[str, float]" = OrderedDict()
-_warm_task: asyncio.Task | None = None
-
-
-def note_warm_target(url: str) -> None:
-    """Remember a playlist so its TLS connection and body stay warm."""
-    key = cache_key(url)
-    _warm_targets[key] = time.monotonic()
-    _warm_targets.move_to_end(key)
-    while len(_warm_targets) > WARM_MAX_CHANNELS:
-        _warm_targets.popitem(last=False)
-    _ensure_warm_loop()
-
-
-def _ensure_warm_loop() -> None:
-    global _warm_task
-    if _warm_task is not None and not _warm_task.done():
-        return
-    _warm_task = asyncio.create_task(_warm_loop())
-
-
-async def _warm_loop() -> None:
-    """
-    Re-fetch recently watched playlists periodically. Playlists are ~250 bytes,
-    so this is cheap, and it keeps both the TLS connection and the manifest cache
-    warm — the difference between a click that plays and one that waits.
-    """
-    while True:
-        await asyncio.sleep(WARM_INTERVAL_S)
-        now = time.monotonic()
-        for url, last_seen in list(_warm_targets.items()):
-            if now - last_seen > WARM_IDLE_EVICT_S:
-                _warm_targets.pop(url, None)
-                continue
-            try:
-                body, resolved = await _fetch_upstream_manifest(url)
-            except Exception:
-                continue
-            # Playlists only: see schedule_live_edge_prefetch on why the warm
-            # loop must never pull segments.
-            schedule_live_edge_prefetch(body, resolved, segments=False)
-        if not _warm_targets:
-            return
+    _refresh_tasks.add(task)
+    task.add_done_callback(_refresh_tasks.discard)
 
 
 # ── Routes ───────────────────────────────────────────────────────────────────
@@ -643,7 +447,6 @@ async def _manifest_response(url: str, proxy_self: str, accept_encoding: str) ->
     except httpx.HTTPError:
         return Response("Upstream unreachable", status_code=504, media_type="text/plain")
 
-    schedule_live_edge_prefetch(body, resolved)
     return _manifest_body_response(body, resolved, proxy_self, accept_encoding)
 
 
@@ -658,11 +461,16 @@ async def _refresh_manifest(url: str) -> None:
         body, resolved = await task
     except Exception:
         return
-    schedule_live_edge_prefetch(body, resolved)
 
 
 @router.get("/proxy/hls")
-async def proxy_hls(request: Request, url: str = Query(..., description="Upstream HLS or segment URL")):
+async def proxy_hls(request: Request, url: str | None = None, ref: str | None = None):
+    if ref:
+        url = aparatchii.lookup(ref)
+        if not url:
+            return Response("Playback reference expired", status_code=410)
+    if not url:
+        return Response("Missing playback URL", status_code=400)
     global _active_upstream_segments
     global _segment_cache_hits, _segment_cache_misses
     global _segment_coalesced_requests, _segment_upstream_requests
@@ -672,7 +480,7 @@ async def proxy_hls(request: Request, url: str = Query(..., description="Upstrea
     except Exception:
         return Response("Invalid url", status_code=400)
 
-    if not allowed_host(target.netloc):
+    if target.scheme not in ("http", "https") or not allowed_host(target.netloc):
         return Response("Host not allowed", status_code=403)
 
     lower = url.lower()
@@ -690,12 +498,11 @@ async def proxy_hls(request: Request, url: str = Query(..., description="Upstrea
     proxy_self = proxy_base_url(request)
 
     if looks_like_manifest:
-        note_warm_target(url)
         return await _manifest_response(
             url, proxy_self, request.headers.get("accept-encoding", "")
         )
 
-    # If another request (including prefetch) is already downloading this exact
+    # If another request is already downloading this exact
     # immutable segment, wait for its cache fill instead of opening another CDN
     # connection. A timeout/failure falls back to an independent streamed fetch.
     key = cache_key(url)

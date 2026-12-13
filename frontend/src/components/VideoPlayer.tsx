@@ -297,16 +297,17 @@ export function VideoPlayer({
           keeper.attempt()
           return
         }
-        // A 404/403/410 on the *playlist* means the channel is gone, so say so
-        // instead of retrying. The same status on a fragment is usually just an
-        // aged session id in a cached playlist, which the next reload fixes.
+        // A provider session can expire while the channel is still live.
         const upstreamStatus = data.response?.code
         const permanent =
           typeof upstreamStatus === "number" &&
           PERMANENT_UPSTREAM_STATUSES.has(upstreamStatus) &&
           PLAYLIST_ERROR_DETAILS.has(data.details as string)
-        if (permanent) {
-          setError("This channel is offline (the source is no longer available).")
+        const needsSession = upstreamStatus === 401 || upstreamStatus === 403 || upstreamStatus === 410
+        if (permanent && !(needsSession && channel.requires_proxy && networkRetries === 0)) {
+          setError(needsSession
+            ? "Playback access expired or was denied by the provider. Try reloading the channel."
+            : "The provider could not find this playlist.")
           return
         }
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 5) {

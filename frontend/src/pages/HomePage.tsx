@@ -1,6 +1,6 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { Grid3X3, ListChecks, Play, RotateCcw, SlidersHorizontal } from "lucide-react"
+import { Grid3X3, ListChecks, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { ChannelCard } from "@/components/ChannelCard"
 import { CinemaHero } from "@/components/CinemaHero"
 import { ChannelDetailsRow } from "@/components/ChannelDetailsRow"
@@ -19,11 +19,8 @@ import { channelNumber } from "@/lib/channelNumber"
 import { groupChannelsByAiCategory, formatAiCategoryTitle } from "@/lib/groupByCategory"
 import { thumbHueForChannel } from "@/lib/topicAccent"
 import { useTvRemote, DIGIT_AUTO_SUBMIT_AFTER_MS } from "@/hooks/useTvRemote"
-import { useMobileViewport } from "@/hooks/useMobileViewport"
 import { apiGetJson } from "@/lib/apiBase"
-import { isMobileViewport } from "@/lib/mobileLayout"
 import { watchUrlForChannel } from "@/lib/paths"
-import { channelLogoUrl } from "@/lib/publicUrl"
 import type { Channel } from "@/types/channel"
 
 function filterChannels(channels: Channel[], q: string): Channel[] {
@@ -45,12 +42,7 @@ async function fetchFeaturedSlugs(): Promise<string[]> {
 }
 
 export function HomePage() {
-  const mobile = useMobileViewport()
-  const [styleToolsOpen, setStyleToolsOpen] = useState(() => !isMobileViewport())
-
-  useEffect(() => {
-    setStyleToolsOpen(!mobile)
-  }, [mobile])
+  const [styleToolsOpen, setStyleToolsOpen] = useState(false)
 
   const {
     ordered,
@@ -69,7 +61,6 @@ export function HomePage() {
   const [query, setQuery] = useState("")
   const [reorderMode, setReorderMode] = useState(false)
   const [featuredSlugs, setFeaturedSlugs] = useState<string[]>([])
-  const [featuredIndex, setFeaturedIndex] = useState(0)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -141,28 +132,6 @@ export function HomePage() {
     [featuredSlugs, ordered],
   )
 
-  useEffect(() => {
-    if (featuredChannels.length <= 1) return
-    const id = window.setInterval(() => {
-      setFeaturedIndex((i) => (i + 1) % featuredChannels.length)
-    }, 9000)
-    return () => window.clearInterval(id)
-  }, [featuredChannels.length])
-
-  useEffect(() => {
-    if (featuredIndex >= featuredChannels.length) setFeaturedIndex(0)
-  }, [featuredIndex, featuredChannels.length])
-
-  const featuredChannel =
-    featuredChannels[featuredIndex] ?? recentFiltered[0] ?? favoritesFiltered[0] ?? ordered[0]
-  const featuredNo = featuredChannel
-    ? channelNoByUrl.get(featuredChannel.page_url) ?? channelNumber(ordered, featuredChannel)
-    : 1
-  const featuredLogo = featuredChannel ? channelLogoUrl(featuredChannel.logo) : null
-  const categoryCount = byAiCategory.size
-  const radioCount = ordered.filter((c) => c.media_type === "radio").length
-  const liveCount = ordered.filter((c) => c.media_type !== "radio").length
-
   const renderChannel = useCallback(
     (ch: Channel, opts?: { linkless?: boolean }) => {
       const no = channelNoByUrl.get(ch.page_url) ?? channelNumber(ordered, ch)
@@ -224,8 +193,7 @@ export function HomePage() {
         <div className="home-command__brand">
           <span className="home-command__mark">TV2</span>
           <div>
-            <p className="home-eyebrow">Signal directory</p>
-            <h1 className="home-title">Live channels, tuned fast.</h1>
+            <h1 className="home-title">Live TV &amp; radio</h1>
           </div>
         </div>
         <div className="home-command__actions">
@@ -241,76 +209,27 @@ export function HomePage() {
           >
             Support
           </a>
-          {mobile && (
-            <button
-              type="button"
-              className={`btn-ghost home-style-tools-toggle ${styleToolsOpen ? "is-active" : ""}`}
-              onClick={() => setStyleToolsOpen((v) => !v)}
-            >
-              <SlidersHorizontal size={18} aria-hidden />
-              Display
-            </button>
-          )}
+          <button
+            type="button"
+            className={`btn-ghost home-style-tools-toggle ${styleToolsOpen ? "is-active" : ""}`}
+            aria-expanded={styleToolsOpen}
+            onClick={() => setStyleToolsOpen((v) => !v)}
+          >
+            <SlidersHorizontal size={18} aria-hidden />
+            Display
+          </button>
         </div>
       </header>
 
-      <section className="home-stage" aria-label="Featured channel and controls">
-        <div className="home-stage__feature">
-          {featuredChannel && (
-            <>
-              <div className="home-stage__screen">
-                <div className="home-stage__scanlines" aria-hidden />
-                <span className="home-stage__live">Live</span>
-                {featuredLogo ? (
-                  <img src={featuredLogo} alt="" className="home-stage__logo" />
-                ) : (
-                  <span className="home-stage__placeholder" aria-hidden>
-                    TV
-                  </span>
-                )}
-              </div>
-              <div className="home-stage__meta">
-                <span className="home-stage__channel">CH {featuredNo}</span>
-                <h2>{featuredChannel.name ?? featuredChannel.slug}</h2>
-                <p>
-                  {formatAiCategoryTitle(featuredChannel.ai_category ?? "other", useDbCategories ? dbCategories : null)}
-                </p>
-                <Link to={watchUrlForChannel(featuredChannel)} className="home-stage__play">
-                  <Play size={18} fill="currentColor" aria-hidden />
-                  Watch now
-                </Link>
-                {featuredChannels.length > 1 && (
-                  <div className="home-stage__rotator" aria-label="Featured channels">
-                    {featuredChannels.map((ch, index) => (
-                      <button
-                        key={ch.slug}
-                        type="button"
-                        className={index === featuredIndex ? "is-active" : ""}
-                        onClick={() => setFeaturedIndex(index)}
-                        aria-label={`Show ${ch.name ?? ch.slug}`}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
+      <section className="home-stage" aria-label="Channel guide controls">
         <div className="home-stage__controls">
-          <div className="home-metrics" aria-label="Channel summary">
-            <span><strong>{ordered.length}</strong> total</span>
-            <span><strong>{liveCount}</strong> TV</span>
-            <span><strong>{radioCount}</strong> radio</span>
-            <span><strong>{categoryCount}</strong> topics</span>
-          </div>
           <SearchBar
             value={query}
             onChange={(v) => {
               setQuery(v)
               if (v.trim() !== "") setReorderMode(false)
             }}
-            placeholder="Find a channel, topic, or slug"
+            placeholder="Search channels"
             id="home-search"
           />
           <div className="home-stage__toolrow">
@@ -342,15 +261,7 @@ export function HomePage() {
               </button>
             )}
           </div>
-          <div
-            className={
-              mobile && !styleToolsOpen
-                ? "home-header__style-toolbar is-collapsed-mobile"
-                : "home-header__style-toolbar"
-            }
-          >
-            <StyleToolbar />
-          </div>
+          {styleToolsOpen && <StyleToolbar />}
         </div>
       </section>
 
@@ -388,6 +299,12 @@ export function HomePage() {
           </section>
         ) : (
           <>
+            {!query.trim() && featuredChannels.length > 0 && (
+              <section className="cat-section" aria-labelledby="cat-featured">
+                <h2 className="cat-section__title" id="cat-featured">Featured</h2>
+                <div className={layoutClass}>{featuredChannels.map(ch => renderChannel(ch))}</div>
+              </section>
+            )}
             {recentFiltered.length > 0 && (
               <section
                 className="cat-section cat-section--recent"

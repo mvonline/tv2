@@ -103,7 +103,7 @@ Copy-Item -Path backend\.env.example -Destination backend\.env
 Copy-Item -Path frontend\.env.example -Destination frontend\.env.local
 ```
 
-Set at least `**ADMIN_PASSWORD**` in `**backend/.env**` if you use `**/admin**`. Adjust `**VITE_DEV_API_PROXY**` or `**VITE_HLS_PROXY_BASE**` in `**frontend/.env.local**` only if the API runs somewhere other than `**http://127.0.0.1:8787**` or you serve a static build without Vite’s built-in HLS middleware (see [HLS proxy](#hls-proxy-gg)).
+Set at least `**ADMIN_PASSWORD**` in `**backend/.env**` if you use `**/admin**`. Adjust `**VITE_DEV_API_PROXY**` or `**VITE_HLS_PROXY_BASE**` in `**frontend/.env.local**` only if the API runs somewhere other than `**http://127.0.0.1:8787**` or you serve a static build without a same-origin FastAPI gateway (see [HLS proxy](#hls-proxy-gg)).
 
 ### 2. Backend
 
@@ -127,7 +127,7 @@ npm install
 npm run dev
 ```
 
-Open **[http://localhost:5173](http://localhost:5173)**. Vite proxies `**/api`** to `**http://127.0.0.1:8787**` by default (or `**VITE_DEV_API_PROXY**`). HLS proxy routes for `**gg.***` are handled in dev/preview by `**vite-plugin-hls-proxy.ts**`, so you do not need `**VITE_HLS_PROXY_BASE**` for `**npm run dev**` or `**npm run preview**`.
+Open [localhost:5173](http://localhost:5173). Vite forwards `/api` and `/proxy` to FastAPI at `http://127.0.0.1:8787` by default. Override the destination with `VITE_DEV_API_PROXY`.
 
 ### 4. Frontend production build (optional)
 
@@ -138,7 +138,7 @@ npm run build
 npm run preview
 ```
 
-Keep `**uvicorn main:app**` running if you need the category API and admin; `**npm run preview**` still uses Vite’s dev-style HLS proxy plugin for `**/proxy/hls**`.
+Keep FastAPI running for both development and preview when testing provider playback.
 
 ---
 
@@ -330,12 +330,12 @@ Workflows need **contents: write** where they push (see repo **Settings → Acti
 
 ## HLS proxy (`gg.*`)
 
-CDNs often return **403** unless requests use the same **Origin / Referer** as the embedder (`https://www.aparatchii.com`).
+For catalog streams on `gg.hls2.xyz`, FastAPI requests a signed master URL from the provider and supplies the playback headers. The browser receives opaque references to playlists and segments. These references live in one API process. Use a single worker or sticky routing and reload playback after an API restart. The optional edge worker does not implement this signing flow.
 
 
 | Mode                                 | What to use                                                                                                                                                                                                                                                               |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Vite dev / `npm run preview`**     | Built-in `**/proxy/hls**` in `[vite-plugin-hls-proxy.ts](frontend/vite-plugin-hls-proxy.ts)`                                                                                                                                                                              |
+| **Vite dev / preview** | Vite forwards /proxy and /api to FastAPI. |
 | **Docker / `main:app` behind nginx** | Browser uses **same origin**; no `VITE_HLS_PROXY_BASE` needed. The bundled `[nginx.conf](docker/nginx.conf)` forwards `**Host` with port** (`$http_host`) so rewritten playlist URLs stay on the same host:port (using `$host` alone drops the port and breaks segments). |
 | **Static hosting only**              | Run `**hls_proxy.py`** or `**main:app**` somewhere and build with e.g. `VITE_HLS_PROXY_BASE=http://your-host:8787/proxy/hls`                                                                                                                                              |
 | **Public edge deployment**           | Deploy `[edge-proxy/](edge-proxy/)` and build with `VITE_HLS_PROXY_BASE=https://tv2-hls-edge.<account>.workers.dev/proxy/hls`; Render then serves API traffic only.                                                                                                      |

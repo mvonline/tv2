@@ -129,6 +129,7 @@ function readAmbilightSettings(): AmbilightSettings {
 
 export function WatchPage() {
   const mobile = useMobileViewport()
+  const portrait = useMobileViewport("(max-width: 768px) and (orientation: portrait)")
   const { channelKey } = useParams<{ channelKey: string }>()
   const navigate = useNavigate()
   const { ordered, status } = useChannels()
@@ -283,7 +284,20 @@ export function WatchPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
+      if (e.key === "Enter" && !e.defaultPrevented && e.target === document.body && !theaterMode) {
+        e.preventDefault()
+        setSidebarCollapsed(false)
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(".watch-sidebar__item.is-active")?.focus())
+        return
+      }
+      if (e.key !== "Escape" && e.key !== "GoBack" && e.keyCode !== 10009 && e.keyCode !== 461) return
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && focused.closest(".watch-sidebar")) {
+        e.preventDefault()
+        focused.blur()
+        setSidebarCollapsed(true)
+        return
+      }
       // Native fullscreen / PiP swallow Escape for their own exit — navigating
       // home as well would drop the viewer out of the channel entirely.
       const doc = document as Document & { webkitFullscreenElement?: Element | null }
@@ -357,7 +371,7 @@ export function WatchPage() {
     if (chromeHideTimer.current !== null) {
       window.clearTimeout(chromeHideTimer.current)
     }
-    if (sidebarSearchFocused) {
+    if (sidebarSearchFocused || (portrait && !theaterMode)) {
       chromeHideTimer.current = null
       return
     }
@@ -366,7 +380,7 @@ export function WatchPage() {
       setRelatedDockOpen(false)
       setChromeHidden(true)
     }, WATCH_CHROME_AUTOHIDE_MS)
-  }, [sidebarSearchFocused])
+  }, [sidebarSearchFocused, portrait, theaterMode])
 
   useEffect(() => {
     keepChromeVisible()
@@ -576,6 +590,20 @@ export function WatchPage() {
                     {channel.name ?? channel.slug}
                   </span>
                 </h1>
+                {mobile && (
+                  <button
+                    type="button"
+                    className="channel-numpad-toggle"
+                    onClick={() => {
+                      setNumpadOpen((open) => !open)
+                      dismissChannelHint()
+                    }}
+                    aria-expanded={numpadOpen}
+                    aria-label={numpadOpen ? "Hide channel number pad" : "Show channel number pad"}
+                  >
+                    123
+                  </button>
+                )}
               </div>
 
               <div className="watch-bar__actions watch-bar__actions--pills">
@@ -620,7 +648,7 @@ export function WatchPage() {
                     Related
                   </button>
                 )}
-                {!theaterMode && (
+                {!theaterMode && !portrait && (
                   <button
                     type="button"
                     className="watch-bar__pill"
@@ -682,7 +710,7 @@ export function WatchPage() {
                     <Expand size={20} strokeWidth={2} aria-hidden />
                   )}
                 </button>
-                <LiveClock />
+                {!mobile && <LiveClock />}
               </div>
             </header>
             {ambilightOpen && ambilightMenu}
@@ -715,26 +743,10 @@ export function WatchPage() {
               backspaceDigit={backspaceDigit}
               className={mobile && numpadOpen ? "channel-numpad--watch" : "channel-numpad--watch-closed"}
             />
-            {mobile && (
-              <button
-                type="button"
-                className="channel-numpad-toggle"
-                onClick={() => {
-                  setNumpadOpen((open) => !open)
-                  dismissChannelHint()
-                }}
-                aria-expanded={numpadOpen}
-                aria-label={numpadOpen ? "Hide channel number pad" : "Show channel number pad"}
-              >
-                123
-              </button>
-            )}
-            {channelHintVisible && (
+            {!mobile && channelHintVisible && (
               <div className="channel-number-hint" role="status">
                 <span>
-                  {mobile
-                    ? "Tap 123 to enter a channel number"
-                    : "Use number keys to jump channels"}
+                  Use number keys to jump channels
                 </span>
                 <button
                   type="button"
@@ -751,8 +763,8 @@ export function WatchPage() {
             <WatchSidebar
               ordered={ordered}
               currentPageUrl={channel.page_url}
-              collapsed={sidebarCollapsed}
-              onToggleCollapsed={toggleSidebar}
+              collapsed={!portrait && sidebarCollapsed}
+              onToggleCollapsed={portrait ? toggleTheater : toggleSidebar}
               onSearchFocusChange={setSidebarSearchFocused}
             />
           )}
