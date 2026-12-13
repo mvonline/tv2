@@ -1,5 +1,9 @@
 # TV2 — channel guide, scraper & stack
 
+**[⬇ Download TV2 APK for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v1.0-debug/TV2-1.0-debug.apk)**
+
+Android 7.0+ · Version 1.0 (debug build) · [Setup and server settings](android/README.md)
+
 Python tooling pulls live TV metadata from [aparatchii.com](https://www.aparatchii.com): stream URLs, proxy flags, and **logos stored locally** (no hotlinked URLs in JSON). The **React (Vite)** app is a channel guide with search, watch view, favorites, optional **drag-and-drop channel order** (saved in the browser), and **topic sections** driven by `ai_category` plus an optional **SQLite category admin** API.
 
 ---
