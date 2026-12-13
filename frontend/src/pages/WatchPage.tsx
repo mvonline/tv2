@@ -1,3 +1,4 @@
+import "./player.css"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import {
@@ -501,7 +502,7 @@ export function WatchPage() {
                   </span>
                 )}
                 <h1 className="watch-bar__title-line">
-                  <span className="watch-bar__num">{chNo}.</span>
+                  <span className="watch-bar__num">{chNo}</span>
                   <span className="watch-bar__name">
                     {channel.name ?? channel.slug}
                   </span>
@@ -512,7 +513,7 @@ export function WatchPage() {
                 <Link
                   to="/"
                   className="watch-bar__pill watch-bar__pill--home"
-                  title="Guide"
+                  title="Home"
                 >
                   <Home size={18} strokeWidth={2} aria-hidden />
                   Home

@@ -46,7 +46,7 @@ export function ChannelDetailsRow({ channel, channelNo, linkless }: Props) {
   return (
     <div className="channel-details-row-wrap">
       <span className="channel-id-badge channel-id-badge--details" title={`Channel ${channelNo}`}>
-        CH {channelNo}
+        {channelNo}
       </span>
       {linkless ? (
         <div className="channel-details-row channel-details-row--linkless">{body}</div>

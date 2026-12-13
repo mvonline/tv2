@@ -1,3 +1,6 @@
+import { useCategoriesConfig } from "@/context/CategoriesContext"
+import { CategoryArt, tileColor } from "@/pages/CategoryArt"
+import { formatAiCategoryTitle, groupChannelsByAiCategory } from "@/lib/groupByCategory"
 import {
   useEffect,
   useLayoutEffect,
@@ -73,9 +76,14 @@ export function WatchSidebar({
   const [query, setQuery] = useState("")
   const { favoriteChannelsInOrder } = useFavorites()
 
+  const { categories, channelConfig } = useCategoriesConfig()
+  const groups = useMemo(() => groupChannelsByAiCategory(ordered, categories, channelConfig),
+    [ordered, categories, channelConfig])
+  const [genre, setGenre] = useState("")
+  const source = groups.get(genre) ?? ordered
   const favoritesOrdered = useMemo(
-    () => favoriteChannelsInOrder(ordered),
-    [ordered, favoriteChannelsInOrder],
+    () => favoriteChannelsInOrder(source),
+    [source, favoriteChannelsInOrder],
   )
 
   const matchesFilter = useMemo(() => {
@@ -94,11 +102,11 @@ export function WatchSidebar({
   const { favoriteRows, restRows } = useMemo(() => {
     const fav = favoritesOrdered.filter(matchesFilter)
     const favUrls = new Set(fav.map((c) => c.page_url))
-    const rest = ordered.filter(
+    const rest = source.filter(
       (ch) => matchesFilter(ch) && !favUrls.has(ch.page_url),
     )
     return { favoriteRows: fav, restRows: rest }
-  }, [ordered, favoritesOrdered, matchesFilter])
+  }, [source, favoritesOrdered, matchesFilter])
 
   const visibleRows = useMemo(
     () => [...favoriteRows, ...restRows],
@@ -108,12 +116,12 @@ export function WatchSidebar({
   const autoSubmitTarget = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return null
-    const exactNumber = ordered.find(
+    const exactNumber = source.find(
       (ch) => String(numbers.get(ch)) === q,
     )
     if (exactNumber) return exactNumber
     return visibleRows.length === 1 ? visibleRows[0] : null
-  }, [ordered, numbers, query, visibleRows])
+  }, [source, numbers, query, visibleRows])
 
   const filtering = query.trim().length > 0
 
@@ -228,6 +236,19 @@ export function WatchSidebar({
                 </button>
               </div>
             )}
+          </div>
+          <div className="station-filters" role="group" aria-label="Channel categories">
+            {["", ...groups.keys()].map(key => (
+              <button key={key} aria-pressed={key === genre} style={{backgroundColor:key ? tileColor(key) : "#273142"}}
+                onClick={event => {
+                  setQuery("")
+                  setGenre(key)
+                  event.currentTarget.scrollIntoView({block:"nearest", inline:"nearest"})
+                }}>
+                {key && <CategoryArt genre={key}/>}
+                {key ? formatAiCategoryTitle(key, categories) : "All"}
+              </button>
+            ))}
           </div>
           <nav
             className="watch-sidebar__list"

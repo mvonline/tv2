@@ -17,17 +17,14 @@ import { television } from "@/lib/television"
 import type { Channel } from "@/types/channel"
 import "./discover.css"
 
-const art: Record<string, number> = {
-  movie: 0, music: 1, news: 2, documentary: 3, sport: 7, series: 8,
-  entertainment: 9, kids: 10, education: 11, radio: 12, religious: 13,
-  lifestyle: 14, international: 15, other: 15,
-}
+import { CategoryArt, tileColor, tileAccent } from "./CategoryArt"
 
 function ChannelGrid({ list, preview = false, start = false }: {
   list: Channel[]
   preview?: boolean
   start?: boolean
 }) {
+  const { isFavorite } = useFavorites()
   const [limit, setLimit] = useState(24)
   const more = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -40,19 +37,45 @@ function ChannelGrid({ list, preview = false, start = false }: {
     return () => observer.disconnect()
   }, [limit, list.length])
 
-  return <div className="d-grid">
+  return <div className={start ? "d-grid d-stations d-open" : "d-grid d-stations"}>
         {list.slice(0, preview ? 6 : limit).map((ch,i) => {
           const logo = channelLogoUrl(ch.logo)
-          return <Link className="d-station" key={ch.page_url} to={watchUrlForChannel(ch)} data-start={start && i === 0 || undefined}>
+          return <Link className="d-station" title={ch.name || ch.slug} key={ch.page_url} to={watchUrlForChannel(ch)} data-start={start && i === 0 || undefined}>
             <span className="d-art">
               {logo ? <img loading="lazy" decoding="async" src={logo} alt=""/> : (ch.name || ch.slug).slice(0,2)}
             </span>
-            <ChannelNumber channel={ch}/>
-            <b dir="auto">{ch.name || ch.slug}</b>
+            <span className="d-info">
+              <ChannelNumber channel={ch}/>
+              {isFavorite(ch) && <Heart aria-label="Favorite" fill="currentColor"/>}
+              <b dir="auto">{ch.name || ch.slug}</b>
+            </span>
           </Link>
         })}
         {!preview && limit < list.length && <button ref={more} onClick={() => setLimit(n => n + 24)}>More channels</button>}
       </div>
+}
+
+function GenreStrip({ genre, title, channels }: { genre: string; title: string; channels: Channel[] }) {
+  const row = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined")
+  useEffect(() => {
+    if (visible || !row.current) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setVisible(true)
+    }, { rootMargin: "400px" })
+    observer.observe(row.current)
+    return () => observer.disconnect()
+  }, [visible])
+
+  return <div ref={row} role="region" aria-label={title} className="genre-strip"
+    style={{ borderColor: tileAccent(genre) }} onFocus={() => setVisible(true)}>
+    <Link className="genre-label" style={{ backgroundColor: tileColor(genre) }}
+      to={'/?browse=' + encodeURIComponent(genre)}>
+      <CategoryArt genre={genre}/>
+      <b>{title}</b><span>See all {channels.length} →</span>
+    </Link>
+    {visible && <ChannelGrid list={channels} preview/>}
+  </div>
 }
 
 export default function Discover() {
@@ -60,6 +83,11 @@ export default function Discover() {
   const { categories, useDbCategories, channelConfig } = useCategoriesConfig()
   const db = useDbCategories ? categories : null
   const groups = useMemo(() => groupChannelsByAiCategory(ordered, db, channelConfig), [ordered, db, channelConfig])
+  const genres = useMemo(() => {
+    const index = new Map<Channel,string>()
+    groups.forEach((items, genre) => items.forEach(item => index.set(item, genre)))
+    return index
+  }, [groups])
   const { favoriteChannelsInOrder, isFavorite, toggleFavorite } = useFavorites()
   const { recentChannels } = useRecentlyWatched()
   const [params] = useSearchParams()
@@ -122,7 +150,7 @@ export default function Discover() {
     return true
   })
 
-  return <main className={'discover' + (!section && groups.get("sport")?.includes(hero) ? ' has-sport' : '')} ref={root}>
+  return <main className="discover" ref={root}>
     <nav>
       <Link to="/" className="d-brand">TV<span>2</span></Link>
       <Link to="/guide"><ListVideo/>All channels</Link>
@@ -138,7 +166,17 @@ export default function Discover() {
       <ChannelGrid key={section} list={list} start />
     </> : <>
       {hero && <section>
-        <div className="d-meta"><strong>● LIVE</strong> CH {ordered.indexOf(hero)+1} · {formatAiCategoryTitle([...groups].find(([,cs]) => cs.includes(hero))?.[0] ?? "other", db)}</div>
+        <div className="broadcast" aria-hidden="true">
+          <svg viewBox="0 0 500 180" preserveAspectRatio="xMaxYMid slice">
+            <path fill="#90db42" d="M0 180L140 0h32L32 180zm60 0L200 0h70L130 180zm110 0L310 0h190v180z"/>
+            <g fill="#132616" transform="rotate(-18 340 90)">
+              <circle cx="340" cy="90" r="115"/>
+              <path fill="#c1ff58" d="M316 46l75 44-75 44z"/>
+              <circle cx="340" cy="90" r="88" fill="none" stroke="#90db42" strokeWidth="3" strokeDasharray="160 50 40 30"/>
+            </g>
+          </svg>
+        </div>
+        <div className="d-meta"><strong>● LIVE</strong> {ordered.indexOf(hero)+1} · {formatAiCategoryTitle(genres.get(hero) ?? "other", db)}</div>
         <h1>{hero.name || hero.slug}</h1>
         <div className="d-actions">
           <Link to={watchUrlForChannel(hero)} data-start><Play fill="currentColor"/>Watch live</Link>
@@ -150,9 +188,9 @@ export default function Discover() {
       <h2>Browse by category</h2>
       <div className="d-grid d-genres">
         {[...groups].map(([key, channels]) => {
-          const tile = art[key] ?? 14
           return <Link key={key} data-section={key} to={'/?browse=' + encodeURIComponent(key)}
-            style={{backgroundPosition: 'center, ' + (tile%4 * 100/3) + '% ' + (Math.floor(tile/4)*100/3) + '%'}}>
+            style={{backgroundColor: tileColor(key)}}>
+            <CategoryArt genre={key}/>
             <b>{formatAiCategoryTitle(key, db)}</b><small>{channels.length} {channels.length === 1 ? "channel" : "channels"}</small>
           </Link>
         })}
@@ -160,16 +198,24 @@ export default function Discover() {
       {[
         { id: "favorites", label: "Favorites", channels: favorites, empty: "Use the heart to save channels here." },
         { id: "recent", label: "Recently watched", channels: recent, empty: "Channels you watch will appear here." },
-        { id: "all", label: "All channels", channels: ordered, empty: "No channels available." },
       ].map(({ id, label, channels, empty }) => (
         <div className="d-collection" role="region" aria-label={label} key={id}>
           <div className="d-heading">
             <h2>{label}</h2>
-            {id !== "all" && channels.length > 6 && <Link to={'/?browse=' + id}>See all ({channels.length})</Link>}
+            {channels.length > 6 && <Link to={'/?browse=' + id}>See all ({channels.length})</Link>}
           </div>
-          {channels.length ? <ChannelGrid list={channels} preview={id !== "all"} /> : <p>{empty}</p>}
+          {channels.length ? <ChannelGrid list={channels} preview /> : <p>{empty}</p>}
         </div>
       ))}
+      <div className="d-by-genre">
+        <h2>Channels by category</h2>
+        {[...groups].map(([key, channels]) => <GenreStrip key={key} genre={key}
+          title={formatAiCategoryTitle(key, db)} channels={channels}/>)}
+      </div>
+      <div className="d-collection" role="region" aria-label="All channels">
+        <h2>All channels</h2>
+        <ChannelGrid list={ordered}/>
+      </div>
     </>}
     <DigitOverlay buffer={digitBuffer}/>
     {pad && <ChannelNumpad onClose={() => { setPad(false); root.current?.querySelector<HTMLButtonElement>(".d-pad")?.focus() }} select={ch => navigate(watchUrlForChannel(ch))}/>}

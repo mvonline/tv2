@@ -2580,11 +2580,16 @@ body:has(.home-guide) {
 .station-number {
   display:inline-block;
   flex:none;
-  font-size:.88em;
-  font-weight:750;
+  font-size:.80em;
+  font-weight:500;
   font-variant-numeric:tabular-nums;
   letter-spacing:.03em;
-  color:#b7fa58;
+  color:#a5abb5;
   white-space:nowrap;
 }
 .related-dock__card .station-number {font-size:.75rem}
+.home-guide .channel-id-badge, .watch-sidebar__item .watch-sidebar__ch {
+  color:#a5abb5;
+  font-weight:500;
+  font-variant-numeric:tabular-nums;
+}

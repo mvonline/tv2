@@ -41,7 +41,7 @@ export function ChannelCard({ channel, channelNo, linkless }: Props) {
       style={{ "--thumb-hue": String(hue) } as CSSProperties}
     >
       <span className="channel-id-badge" title={`Channel ${channelNo}`}>
-        CH {channelNo}
+        {channelNo}
       </span>
       <FavoriteButton channel={channel} className="channel-card-wrap__fav" />
       {linkless ? (

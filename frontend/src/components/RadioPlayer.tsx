@@ -1,3 +1,5 @@
+import { channelLogoUrl } from "@/lib/publicUrl"
+import { ChannelNumber } from "./ChannelNumber"
 import { suspendPausedHls } from "@/lib/suspendPausedHls"
 import Hls from "hls.js"
 import { Pause, Play, Radio } from "lucide-react"
@@ -264,7 +266,21 @@ export function RadioPlayer({
           <span className="radio-eq-edge radio-eq-edge--left" />
         </div>
       )}
-      {!tv && <div className="radio-shell__viz">
+      {tv || className === "watch-player" ? <div className="station-poster">
+        <div className="station-disc">
+          {channel.logo ? <img src={channelLogoUrl(channel.logo) ?? ""} alt=""/> : <Radio/>}
+        </div>
+        <div className="station-copy">
+          <div><ChannelNumber channel={channel}/> <span>RADIO</span></div>
+          <strong dir="auto">{channel.name || channel.slug}</strong>
+          <div className="station-wave" data-playing={isPlaying && !buffering} aria-hidden="true">
+            {[3,6,9,4,7,10,6,3,7,5,8,4,2].map((level,i) =>
+              <i key={i} style={{height:level*10+"%", animationDelay:-(i%5)*.16+"s"}}/>)}
+          </div>
+        </div>
+        {ambilightEnabled && !tv && <AudioVisualizer audio={audioEl} decorative={appleMobile || !isHls}
+          streamKey={streamKey} onLevels={syncAmbilightLevels}/>}
+      </div> : <div className="radio-shell__viz">
         <RadioNameArt
           name={channel.name ?? channel.slug}
           levelsRef={levelsRef}

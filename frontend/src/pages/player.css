@@ -1,0 +1,134 @@
+.watch-page,.tv-root {
+  --tile:#1c2330;
+  --night:#090c12;
+  --lime:#b7fa58;
+  --quiet:#abb3c1;
+}
+.watch-page .watch-sidebar,.tv-root .tv-guide,.tv-root.tv-home {
+  background:var(--night);
+  box-shadow:none;
+  backdrop-filter:none;
+}
+.watch-page .watch-bar--overlay {
+  background:rgba(9,12,18,.92);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  box-shadow:none;
+}
+.watch-page .watch-bar__num {font-size:.75em;color:var(--quiet);font-weight:500}
+.watch-page .watch-bar__actions :is(.watch-bar__pill,.favorite-btn),.tv-shortcuts button {
+  background:var(--tile);border:0;border-radius:7px;box-shadow:none;color:white;
+}
+.watch-page .watch-bar__actions :is(.is-on,.watch-bar__pill--active,.watch-bar__pill--related-active) {color:var(--lime)}
+.watch-page .watch-bar__actions .watch-bar__pill--home {background:var(--lime);color:#15200f}
+.watch-page .watch-bar__actions a[href$="/multiview"] {background:#543499;color:white}
+.watch-page .watch-sidebar__title {font-size:1.04rem;letter-spacing:-.02em;text-transform:none;color:white}
+.watch-page .watch-sidebar__item,.tv-root .tv-guide .tv-row {
+  border-radius:7px;background:var(--tile);box-shadow:none;border:0;
+}
+.watch-page .watch-sidebar__item {
+  height:52px;margin:0 0 4px;grid-template-columns:30px 52px minmax(0,1fr);
+  padding:0 8px;gap:7px;
+}
+.watch-page .watch-sidebar__logo {width:52px;height:52px;background:transparent}
+.watch-page .watch-sidebar__item.is-active,.tv-root .tv-row[aria-current] {
+  background:#26372d;box-shadow:inset 3px 0 var(--lime);
+}
+.watch-page .watch-sidebar__item.is-active .watch-sidebar__name {color:var(--lime)}
+.station-filters {
+  display:flex;overflow-x:auto;gap:6px;flex:none;padding:4px 10px 8px;
+  scrollbar-width:thin;scrollbar-color:#445064 transparent;
+}
+.station-filters button {
+  display:flex;align-items:center;gap:5px;border:0;border-radius:6px;color:white;
+  padding:0 12px;min-height:44px;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;
+}
+.station-filters button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--lime)}
+.station-filters svg {width:26px;height:26px}
+.watch-page .related-dock {background:var(--night);border-radius:10px;backdrop-filter:none}
+.watch-page .related-dock__card {background:var(--tile);border-radius:7px}
+.watch-page .related-dock__thumb {border:0;box-shadow:none;border-radius:6px}
+.tv-root .tv-group {background:#202939;margin:1vh 0;border-radius:.42em;padding:0 .6em;height:7vh}
+.tv-root .tv-group svg.category-art {width:2.1em;height:2.1em}
+.tv-root .tv-group span {color:white}
+.tv-root .tv-guide nav {gap:.7vh}
+.tv-root .tv-no {font:500 .78em monospace;color:#afb5be}
+.tv-root .tv-guide .tv-row[data-selected=true] {
+  color:var(--lime);background:#2b3441;box-shadow:inset 0 0 0 .14em var(--lime);
+}
+.tv-root .tv-guide .tv-row .tv-dot {background:var(--lime)}
+.tv-root .tv-row .tv-logo {background:transparent;height:100%;width:3.3em}
+.tv-root .tv-hud {padding:8vh 3vw 4vh;background:linear-gradient(transparent,#070a10ed 58%)}
+.tv-root .tv-station .tv-logo {background:var(--tile)}
+.tv-root .tv-hud nav {margin-top:2vh;gap:.55em}
+.tv-root .tv-hud nav button {
+  flex-direction:column;gap:.4em;height:11vh;border-radius:.5em;
+}
+.tv-root .tv-hud nav button svg {width:1.55em;height:1.55em}
+.tv-root .tv-hud nav button:nth-child(1) {flex:1.5}
+.tv-root .tv-hud nav button:not([data-selected=true]):first-child {background:#123f85}
+.tv-root .tv-hud nav button:not([data-selected=true]):nth-child(5) {background:#822452}
+.tv-root .tv-hud nav button:not([data-selected=true]):last-child {background:#543499}
+.tv-root .tv-shortcuts button:nth-child(2) {background:var(--lime);color:#142009}
+.watch-page .radio-shell:not(.radio-shell--iframe),.tv-root .tv-stage .radio-shell:not(.radio-shell--iframe) {
+  background:#10141e;border:0;padding:0;align-items:center;justify-content:center;gap:3vh;
+}
+.tv-root .tv-stage .radio-shell:not(.radio-shell--iframe) {padding-bottom:16vh}
+.station-poster {
+  position:relative;display:flex;align-items:center;gap:6%;overflow:hidden;
+  width:min(84%,78vh);height:min(38vh,52%);padding:4%;
+  background:#482780;border-radius:14px;isolation:isolate;
+}
+.station-poster::before {
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:repeating-linear-gradient(115deg,transparent 0 28px,#6035a6 28px 48px);
+  clip-path:polygon(0 0,48% 0,27% 100%,0 100%);
+}
+.station-disc {
+  flex:none;display:grid;place-items:center;width:34%;aspect-ratio:1;border-radius:50%;
+  background:#151327;box-shadow:0 0 0 6px #ad91ff,0 0 0 13px #32175d;
+}
+.station-disc img {width:78%;height:78%;object-fit:contain;grid-area:1/1}
+.station-copy {min-width:0;color:white;flex:1}
+.station-copy strong {display:block;line-height:1.1;font-size:clamp(22px,3vw,60px);letter-spacing:-.03em;overflow-wrap:anywhere;margin:.32em 0}
+.station-copy>div:first-child {font-size:.9em;letter-spacing:.13em;font-weight:700}
+.station-copy .station-number {color:#d2cce3}
+.station-wave {height:3.5vh;display:flex;gap:1.6%;align-items:center}
+.station-wave i {width:3%;background:var(--lime);border-radius:3px;transform:scaleY(.28)}
+.station-poster .audio-visualizer {z-index:-1}
+.watch-page .radio-play-btn,.tv-root .radio-play-btn {
+  background:var(--lime);color:#12200d;border:none;border-radius:8px;
+  font-weight:700;box-shadow:none;
+}
+@media(max-width:768px) {
+  .watch-page .watch-bar__actions--pills {gap:5px}
+  .watch-page .watch-bar__brand {margin-bottom:5px}
+  .watch-page .radio-shell:not(.radio-shell--iframe) {gap:0}
+  .station-poster {width:94%;height:62%;padding:4% 6%;gap:8%}
+  .station-disc {width:26%;box-shadow:0 0 0 3px #ad91ff,0 0 0 7px #32175d}
+  .station-copy strong {font-size:clamp(17px,5vw,25px)}
+  .station-wave {height:16px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .station-wave[data-playing=true] i {animation:radio-meter .75s ease-in-out infinite alternate}
+  .tv-hud nav button,.watch-page .watch-bar__actions :is(a,button),.station-filters button {
+    transition:background-color .15s,transform .15s;
+  }
+  .tv-hud nav button[data-selected=true] {transform:translateY(-.32em)}
+  .watch-page .watch-bar__actions :is(a,button):active {transform:scale(.94)}
+}
+@media(hover:hover) {
+  .watch-page .watch-sidebar__item:hover,.watch-page .watch-bar__actions :is(a,button):hover,.station-filters button:hover {
+    box-shadow:inset 0 0 0 2px var(--lime);
+  }
+}
+@keyframes radio-meter {from {transform:scaleY(.32)} to {transform:scaleY(1)}}
+/* Reserve room for the related stations when the radio controls are visible. */
+@media(min-width:769px) and (min-height:540px) {
+  .watch-main:has(.station-poster) .related-dock-wrap {
+    position:relative;
+    bottom:auto;
+    flex:none;
+    margin-bottom:10px;
+  }
+}

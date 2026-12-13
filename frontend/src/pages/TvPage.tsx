@@ -1,3 +1,4 @@
+import { CategoryArt, tileColor } from "./CategoryArt"
 import { useRemote } from "@/hooks/useRemote"
 import { lazy, memo, useCallback, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
@@ -13,6 +14,7 @@ import { channelLogoUrl } from "@/lib/publicUrl"
 import { apiPostJson } from "@/lib/apiBase"
 import type { Channel } from "@/types/channel"
 import "./tv.css"
+import "./player.css"
 
 const Video = lazy(() => import("@/components/VideoPlayer").then(m => ({ default: m.VideoPlayer })))
 const Radio = lazy(() => import("@/components/RadioPlayer").then(m => ({ default: m.RadioPlayer })))
@@ -31,10 +33,7 @@ const StationLogo = memo(function StationLogo({ channel }: { channel: Channel })
 const Media = memo(function Media({ channel }: { channel: Channel }) {
   if (!channel.stream_url) return <p className="tv-message">No stream available</p>
   return <Suspense fallback={null}>
-    {isRadio(channel) ? <>
-      <div className="tv-radio-art"><StationLogo channel={channel} /><h1 dir="auto">{nameOf(channel)}</h1></div>
-      <Radio channel={channel} tv />
-    </> : <Video channel={channel} ambilight={noGlow} tv />}
+    {isRadio(channel) ? <Radio channel={channel} tv /> : <Video channel={channel} ambilight={noGlow} tv />}
   </Suspense>
 })
 
@@ -60,14 +59,14 @@ function Guide({ active, select, close, keypad, padOpen, typing, startSearch }: 
   const rowList = useRef<HTMLElement>(null)
   const numbers = useMemo(() => new Map(ordered.map((c, i) => [c, i + 1])), [ordered])
   const topics = useMemo(() => Array.from(groupChannelsByAiCategory(ordered, categories, channelConfig))
-    .filter(([slug]) => slug !== "radio" && slug !== "other")
-    .map(([slug, items]) => ({ title: formatAiCategoryTitle(slug, categories), items })),
+    .filter(([slug]) => slug !== "radio")
+    .map(([slug, items]) => ({ slug, title: formatAiCategoryTitle(slug, categories), items })),
     [ordered, categories, channelConfig])
   const groups = useMemo(() => [
-    { title: "All channels", items: ordered },
-    { title: "Favorites", items: favoriteChannelsInOrder(ordered) },
-    { title: "Recent", items: recentChannels(ordered) },
-    { title: "Radio", items: ordered.filter(isRadio) },
+    { slug: "", title: "All channels", items: ordered },
+    { slug: "", title: "Favorites", items: favoriteChannelsInOrder(ordered) },
+    { slug: "", title: "Recent", items: recentChannels(ordered) },
+    { slug: "radio", title: "Radio", items: ordered.filter(isRadio) },
     ...topics,
   ], [ordered, favoriteChannelsInOrder, recentChannels, topics])
   const current = groups[group] ?? groups[0]
@@ -127,8 +126,9 @@ function Guide({ active, select, close, keypad, padOpen, typing, startSearch }: 
       </header>
       <label className="tv-find"><Search aria-hidden /><input ref={search} type="search" placeholder="Search channels"
         aria-label="Search channels" value={query} onChange={e => { setQuery(e.target.value); setCursor(0) }} /></label>
-      <div className="tv-group">
+      <div className="tv-group" style={{backgroundColor:current.slug && !query ? tileColor(current.slug) : undefined}}>
         <button aria-label="Previous group" onClick={() => changeGroup(-1)}><ChevronLeft /></button>
+        {current.slug && !query && <CategoryArt genre={current.slug}/>}
         <strong>{query ? "Search results" : current.title}</strong>
         <span>{results.length ? pos + 1 : 0} / {results.length}</span>
         <button aria-label="Next group" onClick={() => changeGroup(1)}><ChevronRight /></button>
@@ -149,7 +149,7 @@ function Guide({ active, select, close, keypad, padOpen, typing, startSearch }: 
     {!active && <section className="tv-preview">
       {chosen && <>
         <StationLogo channel={chosen} />
-        <p>CH {numbers.get(chosen)} &nbsp; / &nbsp; {isRadio(chosen) ? "RADIO" : "LIVE TV"}</p>
+        <p>{numbers.get(chosen)} &nbsp; / &nbsp; {isRadio(chosen) ? "RADIO" : "LIVE TV"}</p>
         <h1 dir="auto">{nameOf(chosen)}</h1>
         <div><button onClick={() => select(chosen)}><Play fill="currentColor" /> Play</button>
           <button onClick={() => toggleFavorite(chosen)}><Heart fill={isFavorite(chosen) ? "currentColor" : "none"} />
@@ -306,7 +306,7 @@ export default function TvPage() {
       <section className="tv-hud">
         <div className="tv-station">
           <StationLogo channel={active} />
-          <div><small>{paused ? "PAUSED" : radio ? "RADIO" : "LIVE TV"} · CH {index + 1}</small>
+          <div><small>{paused ? "PAUSED" : radio ? "RADIO" : "LIVE TV"} · {index + 1}</small>
             <h2 dir="auto">{nameOf(active)}</h2></div>
           {isFavorite(active) && <Heart fill="currentColor" />}
           {view === "watch" && <div className="tv-shortcuts">
@@ -323,7 +323,7 @@ export default function TvPage() {
         </nav>}
       </section>}
     {pad && <ChannelNumpad select={select} onClose={() => setPad(false)} />}
-    {pending !== null && <output className="tv-digits">CH {pending + 1} · <bdi>{nameOf(ordered[pending])}</bdi></output>}
+    {pending !== null && <output className="tv-digits">{pending + 1} · <bdi>{nameOf(ordered[pending])}</bdi></output>}
     {digits && <output className="tv-digits">{digits} · {ordered[Number(digits)-1]?.name ?? "—"}</output>}
   </main>
 }
