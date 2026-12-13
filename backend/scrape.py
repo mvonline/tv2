@@ -25,6 +25,7 @@ from config import (
 )
 from extract_stream import extract_channel_page
 from logos import download_channel_logo
+from validate_channels import validate_channels
 
 
 def _project_root() -> Path:
@@ -172,6 +173,11 @@ def run(
         channel_paths |= discover_channel_paths(html)
         time.sleep(delay_s)
 
+    previous = {}
+    if out_path.is_file():
+        old = json.loads(out_path.read_text(encoding="utf-8"))
+        previous = {c["page_url"]: c for c in old["channels"] if c.get("stream_url")}
+
     channels: list[dict] = []
     for path in sorted(channel_paths):
         page_url = BASE_URL + path
@@ -179,9 +185,16 @@ def run(
             html = fetch(page_url)
         except requests.RequestException as e:
             print(f"[skip] channel {page_url}: {e}", file=sys.stderr)
+            if page_url in previous:
+                channels.append(previous[page_url])
             time.sleep(delay_s)
             continue
         meta = extract_channel_page(html, page_url)
+        if not meta.get("stream_url") and page_url in previous:
+            print(f"[warn] keeping previous stream for {page_url}", file=sys.stderr)
+            channels.append(previous[page_url])
+            time.sleep(delay_s)
+            continue
         logo_url = meta.pop("logo_url", None)
         if logo_url:
             local = download_channel_logo(SESSION, logo_url, logo_dir, path)
@@ -202,8 +215,11 @@ def run(
         "count": len(channels),
         "channels": channels,
     }
+    validate_channels(payload)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = out_path.with_suffix(out_path.suffix + ".scrape.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(out_path)
     print(f"Wrote {len(channels)} channels to {out_path}")
 
 

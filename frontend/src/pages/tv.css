@@ -1,0 +1,150 @@
+/* Scale with TV height. No background blur or animated layout on the video plane. */
+.tv-root {
+  --signal: #b7fa58;
+  --ink: #0c140b;
+  --quiet: #a4b3c5;
+  position: fixed;
+  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  color: #f7fbff;
+  background: black;
+  font: 500 2.45vh/1.28 Arial, sans-serif;
+  text-align: left;
+}
+.tv-root button, .tv-root input {
+  font: inherit;
+  color: inherit;
+  border: none;
+  border-radius: .55em;
+  cursor: pointer;
+  background: #202b3b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55em;
+  padding: .55em .85em;
+}
+.tv-root button:focus-visible, .tv-root input:focus { outline: .12em solid var(--signal); }
+.tv-root svg { width: 1.15em; height: 1.15em; flex: none; }
+.tv-root .tv-stage, .tv-stage .video-shell, .tv-stage video.video-el, .tv-stage iframe {
+  width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0;
+  object-fit: contain; background: black;
+}
+.tv-stage .video-error, .tv-stage .video-unmute-btn {
+  font-size: 1em;
+  background: #192537;
+  color: white;
+  padding: .7em 1em;
+  border-radius: .6em;
+  position: absolute;
+  left: 50%; top: 38%; bottom: auto; right: auto;
+  transform: translate(-50%,-50%);
+}
+.tv-stage .video-unmute-btn { top: 9%; }
+.tv-home, .tv-stage .radio-shell {
+  background: radial-gradient(ellipse at 74% 27%, #1a3442, #0c1625 42%, #070b12 78%);
+}
+.tv-stage .radio-shell {
+  height: 100%;
+  border: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  padding-top: 40vh;
+}
+.tv-stage .radio-shell--iframe { padding: 0; }
+.tv-stage .radio-play-btn { padding: .7em 2em; }
+.tv-message, .tv-radio-art {
+  position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
+  text-align: center; margin: 0; z-index: 2;
+}
+.tv-radio-art { top: 38%; pointer-events: none; }
+.tv-logo {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.45em; height: 2.45em; padding: .2em;
+  border-radius: .46em; background: #253244; color: #fff; flex: none; overflow: hidden;
+}
+.tv-logo img { width: 100%; height: 100%; object-fit: contain; }
+.tv-guide {
+  position: absolute; top: 0; left: 0; bottom: 0;
+  width: 39%; z-index: 10;
+  background: #0c1320;
+  border-right: 1px solid #253044;
+  padding: 4vh 1.8vw 3.5vh 3vw;
+  display: flex; flex-direction: column;
+}
+.tv-home .tv-guide { width: 44%; }
+.tv-guide header, .tv-group, .tv-root footer, .tv-find, .tv-station, .tv-hud nav, .tv-shortcuts {
+  display: flex; align-items: center; gap: .6em;
+}
+.tv-brand { font-size: 1.55em; letter-spacing: -.07em; font-weight: 900; margin-right: auto; }
+.tv-brand span, .tv-preview p, .tv-station small { color: var(--signal); }
+.tv-guide header button { font-size: .88em; font-weight: bold; }
+.tv-find { margin: 2.6vh 0 .45vh; position: relative; }
+.tv-find svg { position: absolute; left: .85em; color: var(--quiet); }
+.tv-find input { width: 100%; padding: .65em 1em .65em 2.65em; cursor: text; }
+.tv-find input::placeholder { color: var(--quiet); }
+.tv-group { height: 8vh; }
+.tv-group strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-group span { margin-left: auto; font-size: .85em; color: var(--quiet); white-space: nowrap; }
+.tv-group button { background: transparent; padding: .42em .15em; }
+.tv-guide nav { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(7,minmax(0,1fr)); gap: .45vh; }
+.tv-guide .tv-row {
+  background: transparent; width: 100%; min-width: 0; padding: .3em .7em; gap: .75em;
+  justify-content: flex-start; text-align: start;
+}
+.tv-row strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: .98em; }
+.tv-no { width: 2.25em; font: bold .85em monospace; color: var(--quiet); text-align: center; flex: none; }
+.tv-row[aria-current] { background: #1c3240; }
+.tv-row svg, .tv-row .tv-dot { margin-left: auto; }
+.tv-dot { display: inline-block; width: .55em; height: .55em; border-radius: 100%; background: var(--signal); flex: none; }
+.tv-root button[data-selected="true"], .tv-root .channel-numpad button:focus, .tv-preview button:first-child {
+  background: var(--signal); color: var(--ink); outline: none;
+}
+.tv-row[data-selected="true"] .tv-no { color: #355514; }
+.tv-row[data-selected="true"] .tv-dot { background: #0c310e; }
+.tv-root footer { justify-content: space-between; font-size: .8em; color: var(--quiet); padding-top: 2.25vh; }
+.tv-preview {
+  position: absolute; left: 44%; width: 56%; height: 100%; top: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 4vw;
+}
+.tv-preview .tv-logo, .tv-radio-art .tv-logo {
+  width: 24vh; height: 24vh; background: #101c2b; border-radius: 4vh; padding: 3vh;
+  border: 1px solid #34495a;
+}
+.tv-preview p { letter-spacing: .16em; font-size: .8em; font-weight: 700; margin: 4vh 0 1vh; }
+.tv-preview h1, .tv-radio-art h1 { font-size: 2.35em; line-height: 1.13; margin: 1vh 0 5vh; }
+.tv-radio-art h1 { margin-top: 3vh; }
+.tv-preview button { padding: .8em 1.4em; font-weight: 700; margin: 0 .25em; }
+.tv-preview footer { position: absolute; bottom: 3.5vh; gap: 2.4em; }
+.tv-hud {
+  position: absolute; bottom: 0; left: 0; right: 0; z-index: 8;
+  background: linear-gradient(transparent, rgba(4,8,14,.91) 46%, #060a10);
+  padding: 14vh 4vw 5vh;
+  pointer-events: none;
+}
+.tv-hud button { pointer-events: auto; }
+.tv-station { gap: 1em; }
+.tv-station .tv-logo { width: 3.7em; height: 3.7em; padding: .45em; }
+.tv-station small { font-weight: 700; font-size: .78em; letter-spacing: .13em; }
+.tv-station h2 { font-size: 1.5em; margin: .15em 0 0; max-width: 45vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tv-shortcuts { margin-left: auto; font-size: .9em; }
+.tv-hud nav { margin-top: 3.4vh; }
+.tv-hud nav button { flex: 1; white-space: nowrap; font-size: .87em; height: 7vh; font-weight: bold; }
+.tv-digits { position: absolute; z-index: 100; top: 5vh; right: 4vw; padding: .7em 1.1em; background: #101a29; border-radius: .45em; font-size: 1.3em; }
+.tv-root .channel-numpad {
+  position: absolute; left: 50%; top: 50%; bottom: auto;
+  z-index: 90; display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 1.3vh; border-radius: 2vh;
+  transform: translate(-50%, -50%); width: 52vh; padding: 3vh;
+  background: #0d1624; font-size: 1.25em; box-shadow: 0 0 0 200vw rgba(0,0,0,.62);
+}
+.tv-root .channel-numpad button { height: 9vh; }
+.tv-root .pad-close { grid-column: 1/-1; }
+.tv-root .channel-numpad output { grid-column: 1 / -1; margin-bottom: 1.5vh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

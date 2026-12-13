@@ -1,3 +1,4 @@
+import { suspendPausedHls } from "@/lib/suspendPausedHls"
 import Hls from "hls.js"
 import { Pause, Play, Radio } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -15,6 +16,7 @@ type Props = {
   className?: string
   /** Multi-view: only one pane unmuted. */
   muted?: boolean
+  tv?: boolean
   ambilight?: AmbilightSettings
 }
 
@@ -31,6 +33,7 @@ export function RadioPlayer({
   channel,
   className,
   muted = false,
+  tv = false,
   ambilight,
 }: Props) {
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null)
@@ -59,6 +62,7 @@ export function RadioPlayer({
     const nativeHls = audio.canPlayType("application/vnd.apple.mpegurl")
     const useHlsJs = isHls && !(appleMobile && nativeHls) && Hls.isSupported()
     let hls: Hls | undefined
+    let detachPause: (() => void) | undefined
     let disposed = false
     let failed = false
     let timeout = 0
@@ -119,7 +123,8 @@ export function RadioPlayer({
     audio.addEventListener("ended", paused)
     audio.addEventListener("error", fail)
     if (useHlsJs) {
-      hls = new Hls({ enableWorker: false, maxBufferLength: 15, maxBufferSize: 8 * 1024 * 1024 })
+      hls = new Hls({ enableWorker: tv && typeof Worker !== "undefined", maxBufferLength: 15, maxBufferSize: 8 * 1024 * 1024 })
+      detachPause = suspendPausedHls(audio, hls)
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (data.fatal) fail()
       })
@@ -138,10 +143,11 @@ export function RadioPlayer({
       audio.removeEventListener("pause", paused)
       audio.removeEventListener("ended", paused)
       audio.removeEventListener("error", fail)
+      detachPause?.()
       hls?.destroy()
       resetMedia(audio)
     }
-  }, [url, hlsUrl, isHls, isIframe, audioEl])
+  }, [url, hlsUrl, isHls, isIframe, audioEl, tv])
 
   const streamKey = `${channel.page_url}|${url ?? ""}`
   const ambilightEnabled = Boolean(ambilight?.enabled)
@@ -218,13 +224,13 @@ export function RadioPlayer({
   if (isIframe && url) {
     return (
       <div className={`radio-shell radio-shell--iframe ${className ?? ""}`}>
-        <div className="radio-shell__viz">
+        {!tv && <div className="radio-shell__viz">
           <AudioVisualizer
             decorative
             audio={null}
             streamKey={streamKey}
           />
-        </div>
+        </div>}
         <div className="radio-shell__iframe-wrap">
           <iframe
             title={channel.name ?? "Radio"}
@@ -258,7 +264,7 @@ export function RadioPlayer({
           <span className="radio-eq-edge radio-eq-edge--left" />
         </div>
       )}
-      <div className="radio-shell__viz">
+      {!tv && <div className="radio-shell__viz">
         <RadioNameArt
           name={channel.name ?? channel.slug}
           levelsRef={levelsRef}
@@ -270,7 +276,7 @@ export function RadioPlayer({
           streamKey={streamKey}
           onLevels={syncAmbilightLevels}
         />
-      </div>
+      </div>}
       <div className="radio-shell__controls">
         <button
           type="button"

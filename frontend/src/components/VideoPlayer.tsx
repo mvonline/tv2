@@ -1,3 +1,4 @@
+import { suspendPausedHls } from "@/lib/suspendPausedHls"
 import Hls from "hls.js"
 import { Maximize2, Minimize2, VolumeX } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -12,6 +13,7 @@ type Props = {
   onVideoRef?: (el: HTMLVideoElement | null) => void
   /** Multi-view: only one pane should be unmuted. */
   muted?: boolean
+  tv?: boolean
   ambilight?: AmbilightSettings
 }
 
@@ -111,6 +113,7 @@ export function VideoPlayer({
   className,
   onVideoRef,
   muted = false,
+  tv = false,
   ambilight = DEFAULT_AMBILIGHT,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -245,10 +248,11 @@ export function VideoPlayer({
     const playbackSrc = isHls ? (hlsUrl ?? url) : url
 
     if (isHls && Hls.isSupported()) {
-      // Workers unreliable on TV Chromium; LL-HLS stresses weak demuxers.
+      // Keep MPEG-TS processing off the TV UI thread. Hls.js falls back to
+      // inline processing if the device blocks worker creation.
       // Buffer limits prevent OOM on TVs that have 256-512 MB available to the web app.
       const hls = new Hls({
-        enableWorker: false,
+        enableWorker: tv && typeof Worker !== "undefined",
         lowLatencyMode: false,
         // Do not download a high-resolution rendition for a small multiview
         // pane. CSS pixels are intentional: device pixel ratio should not turn
@@ -274,6 +278,7 @@ export function VideoPlayer({
         startFragPrefetch: true,
       })
       const keeper = createAutoplayKeeper(video, {
+        respectPause: tv,
         onMutedFallback: () => setAutoMuted(true),
         onStalled: () => {
           // Resume the fetch loop and rejoin live rather than sitting on a
@@ -282,6 +287,7 @@ export function VideoPlayer({
           seekToLiveEdge(video)
         },
       })
+      const detachPause = suspendPausedHls(video, hls)
       hlsRef.current = hls
       hls.loadSource(playbackSrc)
       hls.attachMedia(video)
@@ -317,6 +323,7 @@ export function VideoPlayer({
           networkRetries += 1
           window.clearTimeout(networkRetryTimer)
           networkRetryTimer = window.setTimeout(() => {
+            if (keeper.isUserPaused()) return
             hls.loadSource(playbackSrc)
             hls.startLoad(-1)
             keeper.attempt()
@@ -332,6 +339,7 @@ export function VideoPlayer({
       keeper.attempt()
       return () => {
         window.clearTimeout(networkRetryTimer)
+        detachPause()
         keeper.stop()
         hls.destroy()
         hlsRef.current = null
@@ -340,6 +348,7 @@ export function VideoPlayer({
 
     if (isHls && nativeHlsLikely(video)) {
       const keeper = createAutoplayKeeper(video, {
+        respectPause: tv,
         onMutedFallback: () => setAutoMuted(true),
         onStalled: () => {
           video.load()
@@ -357,6 +366,7 @@ export function VideoPlayer({
 
     if (!isHls) {
       const keeper = createAutoplayKeeper(video, {
+        respectPause: tv,
         onMutedFallback: () => setAutoMuted(true),
         onStalled: () => {
           video.load()
@@ -374,7 +384,7 @@ export function VideoPlayer({
 
     setError("HLS is not supported in this browser.")
     return undefined
-  }, [channel, url, hlsUrl, isHls, isIframe, channel.requires_proxy])
+  }, [channel, url, hlsUrl, isHls, isIframe, channel.requires_proxy, tv])
 
   useEffect(() => {
     const video = videoRef.current
@@ -513,7 +523,7 @@ export function VideoPlayer({
 
   return (
     <div
-      className={`video-shell video-shell--ambilight ${
+      className={`video-shell ${tv ? "" : "video-shell--ambilight"} ${
         ambilight.enabled && ambilightLive ? "is-ambilight-live" : ""
       } ${ambilight.performanceMode ? "video-shell--ambilight-performance" : ""} ${className ?? ""}`}
       ref={shellRef}
@@ -522,7 +532,7 @@ export function VideoPlayer({
       <video
         ref={videoRef}
         className="video-el"
-        controls
+        controls={!tv}
         playsInline
         autoPlay
         muted={muted || autoMuted}
@@ -535,10 +545,10 @@ export function VideoPlayer({
           onClick={unmute}
         >
           <VolumeX size={18} strokeWidth={2} aria-hidden />
-          Tap to unmute
+          {tv ? "OK for sound" : "Tap to unmute"}
         </button>
       )}
-      <button
+      {!tv && <button
         type="button"
         className="video-fullscreen-btn"
         onClick={toggleFullscreen}
@@ -549,7 +559,7 @@ export function VideoPlayer({
         {isFullscreen
           ? <Minimize2 size={20} strokeWidth={2} aria-hidden />
           : <Maximize2 size={20} strokeWidth={2} aria-hidden />}
-      </button>
+      </button>}
       {error && <p className="video-error">{error}</p>}
     </div>
   )

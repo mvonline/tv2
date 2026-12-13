@@ -1,17 +1,16 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useCallback,
   useRef,
   useState,
   type KeyboardEvent,
-  type RefObject,
 } from "react"
 import { isMobileViewport } from "@/lib/mobileLayout"
 import { Link, useNavigate } from "react-router-dom"
 import { ChevronLeft, ChevronRight, Star } from "lucide-react"
 import { SearchBar } from "@/components/SearchBar"
-import { channelNumber } from "@/lib/channelNumber"
 import { useFavorites } from "@/context/FavoritesContext"
 import type { Channel } from "@/types/channel"
 import { watchUrlForChannel } from "@/lib/paths"
@@ -22,29 +21,25 @@ const WATCH_SEARCH_AUTO_SUBMIT_MS = 900
 
 function SidebarChannelLink({
   ch,
-  ordered,
+  no,
   currentPageUrl,
-  activeRef,
   favorite,
 }: {
   ch: Channel
-  ordered: Channel[]
+  no: number
   currentPageUrl: string
-  activeRef: RefObject<HTMLAnchorElement | null>
   favorite?: boolean
 }) {
-  const no = channelNumber(ordered, ch)
   const active = ch.page_url === currentPageUrl
   const logo = channelLogoUrl(ch.logo)
   const to = watchUrlForChannel(ch)
   return (
     <Link
-      ref={active ? activeRef : undefined}
       to={to}
       className={`watch-sidebar__item ${active ? "is-active" : ""} ${favorite ? "watch-sidebar__item--favorite" : ""}`.trim()}
       title={ch.name ?? ch.slug}
     >
-      <span className="watch-sidebar__ch">{no}</span>
+      <span className="watch-sidebar__ch">{favorite && <Star size={12} aria-label="Favorite" />} {no}</span>
       <span className="watch-sidebar__logo">
         {logo ? (
           <img src={logo} alt="" loading="lazy" decoding="async" />
@@ -73,7 +68,7 @@ export function WatchSidebar({
   onSearchFocusChange,
 }: Props) {
   const navigate = useNavigate()
-  const activeRef = useRef<HTMLAnchorElement | null>(null)
+  const numbers = useMemo(() => new Map(ordered.map((ch, i) => [ch, i + 1])), [ordered])
   const listRef = useRef<HTMLElement | null>(null)
   const [query, setQuery] = useState("")
   const { favoriteChannelsInOrder } = useFavorites()
@@ -89,12 +84,12 @@ export function WatchSidebar({
       if (!q) return true
       const name = (ch.name ?? ch.slug).toLowerCase()
       const slug = ch.slug.toLowerCase()
-      const no = String(channelNumber(ordered, ch))
+      const no = String(numbers.get(ch))
       return (
         name.includes(q) || slug.includes(q) || no === q || no.includes(q)
       )
     }
-  }, [ordered, query])
+  }, [numbers, query])
 
   const { favoriteRows, restRows } = useMemo(() => {
     const fav = favoritesOrdered.filter(matchesFilter)
@@ -114,24 +109,45 @@ export function WatchSidebar({
     const q = query.trim().toLowerCase()
     if (!q) return null
     const exactNumber = ordered.find(
-      (ch) => String(channelNumber(ordered, ch)) === q,
+      (ch) => String(numbers.get(ch)) === q,
     )
     if (exactNumber) return exactNumber
     return visibleRows.length === 1 ? visibleRows[0] : null
-  }, [ordered, query, visibleRows])
+  }, [ordered, numbers, query, visibleRows])
 
   const filtering = query.trim().length > 0
 
-  // A filtered list is a new list: show it from the top instead of leaving the
-  // reader parked at whatever offset the unfiltered list was scrolled to.
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: 0, behavior: "auto" })
-  }, [query])
-
-  useEffect(() => {
-    if (filtering) return
-    activeRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-  }, [currentPageUrl, filtering])
+  // Keep the full scrollbar while mounting just the viewport and a few
+  // adjacent links. The spacer also lets us jump straight to a high CH number.
+  const rowHeight = 56
+  const [offset, setOffset] = useState(0)
+  const [height, setHeight] = useState(720)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const resize = () => setHeight(list.clientHeight)
+    resize()
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", resize)
+      return () => window.removeEventListener("resize", resize)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [collapsed])
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const index = visibleRows.findIndex(ch => ch.page_url === currentPageUrl)
+    const top = index * rowHeight
+    if (filtering || index < 0) list.scrollTop = 0
+    else if (top < list.scrollTop || top + rowHeight + 16 > list.scrollTop + list.clientHeight) {
+      list.scrollTop = Math.max(0, top - (list.clientHeight - rowHeight) / 2)
+    }
+    setOffset(Math.floor(list.scrollTop / rowHeight))
+  }, [visibleRows, currentPageUrl, filtering, collapsed])
+  const start = Math.max(0, offset - 5)
+  const end = offset + Math.ceil(height / rowHeight) + 6
 
   useEffect(() => {
     if (!autoSubmitTarget || autoSubmitTarget.page_url === currentPageUrl) return
@@ -173,6 +189,7 @@ export function WatchSidebar({
           type="button"
           className="watch-sidebar__collapse icon-btn"
           onClick={onToggleCollapsed}
+          aria-expanded={!collapsed}
           aria-label={collapsed ? "Expand channel list" : "Collapse channel list"}
           title={collapsed ? "Show channels" : "Hide channels"}
         >
@@ -216,53 +233,20 @@ export function WatchSidebar({
             className="watch-sidebar__list"
             aria-label="Channel list"
             ref={listRef}
+            onScroll={e => setOffset(Math.floor(e.currentTarget.scrollTop / rowHeight))}
           >
-            {favoriteRows.length === 0 && restRows.length === 0 ? (
-              <p className="watch-sidebar__empty muted">No matches</p>
-            ) : (
-              <>
-                {favoriteRows.length > 0 && (
-                  <div className="watch-sidebar__block">
-                    <div className="watch-sidebar__subhead">
-                      <Star
-                        size={12}
-                        strokeWidth={2.5}
-                        className="watch-sidebar__subhead-icon"
-                        aria-hidden
-                      />
-                      Favorites
-                    </div>
-                    {favoriteRows.map((ch) => (
-                      <SidebarChannelLink
-                        key={ch.page_url}
-                        ch={ch}
-                        ordered={ordered}
-                        currentPageUrl={currentPageUrl}
-                        activeRef={activeRef}
-                        favorite
-                      />
-                    ))}
-                  </div>
-                )}
-                {restRows.length > 0 && (
-                  <div className="watch-sidebar__block">
-                    {favoriteRows.length > 0 && (
-                      <div className="watch-sidebar__subhead watch-sidebar__subhead--muted">
-                        All channels
-                      </div>
-                    )}
-                    {restRows.map((ch) => (
-                      <SidebarChannelLink
-                        key={ch.page_url}
-                        ch={ch}
-                        ordered={ordered}
-                        currentPageUrl={currentPageUrl}
-                        activeRef={activeRef}
-                      />
-                    ))}
-                  </div>
-                )}
-              </>
+            {visibleRows.length === 0 ? <p className="watch-sidebar__empty muted">No matches</p> : (
+              <div style={{ height: visibleRows.length * rowHeight, paddingTop: start * rowHeight }}>
+                {visibleRows.slice(start, end).map((ch, i) => (
+                  <SidebarChannelLink
+                    key={ch.page_url}
+                    ch={ch}
+                    no={numbers.get(ch)!}
+                    currentPageUrl={currentPageUrl}
+                    favorite={start + i < favoriteRows.length}
+                  />
+                ))}
+              </div>
             )}
           </nav>
         </>

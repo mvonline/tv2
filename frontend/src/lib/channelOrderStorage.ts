@@ -1,5 +1,12 @@
 import type { Channel } from "@/types/channel"
 
+// Constructing a collator per comparison is expensive on embedded browsers.
+const nameOrder = new Intl.Collator(undefined, { sensitivity: "base" })
+
+export function compareChannels(a: Channel, b: Channel) {
+  return nameOrder.compare(a.name ?? "", b.name ?? "")
+}
+
 export const CHANNEL_ORDER_STORAGE_KEY = "tv2-channel-order-v1"
 
 export function loadChannelOrder(): string[] | null {
@@ -37,11 +44,7 @@ export function applyChannelOrder(
   savedOrder: string[] | null,
 ): Channel[] {
   if (!savedOrder?.length) {
-    return [...channels].sort((a, b) =>
-      (a.name ?? "").localeCompare(b.name ?? "", undefined, {
-        sensitivity: "base",
-      }),
-    )
+    return [...channels].sort(compareChannels)
   }
   const byUrl = new Map(channels.map((c) => [c.page_url, c]))
   const seen = new Set<string>()
@@ -54,9 +57,7 @@ export function applyChannelOrder(
     }
   }
   const rest = channels.filter((c) => !seen.has(c.page_url))
-  rest.sort((a, b) =>
-    (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base" }),
-  )
+  rest.sort(compareChannels)
   result.push(...rest)
   return result
 }

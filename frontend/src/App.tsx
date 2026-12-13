@@ -5,7 +5,10 @@ import { ChannelsProvider } from "@/context/ChannelsContext"
 import { FavoritesProvider } from "@/context/FavoritesContext"
 import { RecentlyWatchedProvider } from "@/context/RecentlyWatchedContext"
 import { UiStyleProvider } from "@/context/UiStyleContext"
-import { HomePage } from "@/pages/HomePage"
+import { television } from "@/lib/television"
+
+const HomePage = lazy(() => import("@/pages/HomePage").then(m => ({ default: m.HomePage })))
+const TvPage = lazy(() => import("@/pages/TvPage"))
 
 // hls.js alone is 542 kB minified, and it is reachable only from these two
 // routes — the home page cannot play anything. Loading them on demand keeps it
@@ -39,7 +42,7 @@ function prefetchWouldBeRude(): boolean {
  */
 function usePlayerPrefetch() {
   useEffect(() => {
-    if (prefetchWouldBeRude()) return
+    if (television || prefetchWouldBeRude()) return
 
     let done = false
     const onIntent = (event: Event) => {
@@ -91,8 +94,8 @@ export default function App() {
               <div className="app-root">
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>
-                    <Route path="/" element={<HomePage />} />
-                    <Route path="/watch/:channelKey" element={<WatchPage />} />
+                    <Route path="/" element={television ? <TvPage /> : <HomePage />} />
+                    <Route path="/watch/:channelKey" element={television ? <TvPage /> : <WatchPage />} />
                     <Route path="/multiview" element={<MultiViewPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>

@@ -1,81 +1,66 @@
-import { Check, Delete } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { useChannels } from "@/context/ChannelsContext"
+import type { Channel } from "@/types/channel"
 
-type Props = {
-  appendDigit: (d: string) => void
-  submitDigits: () => void
-  backspaceDigit: () => void
-  /** e.g. when search box has focus content on home */
-  disabled?: boolean
-  /** Fixed to viewport (home); absolute inside player column (watch) */
-  fixed?: boolean
-  className?: string
-}
+const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"]
 
-const KEYS = [
-  ["1", "2", "3"],
-  ["4", "5", "6"],
-  ["7", "8", "9"],
-] as const
+export function ChannelNumpad({ onClose, select }: { onClose: () => void; select: (c: Channel) => void }) {
+  const { ordered } = useChannels()
+  const [digits, setDigits] = useState("")
+  const panel = useRef<HTMLDivElement>(null)
+  const selected = ordered[Number(digits) - 1]
 
-export function ChannelNumpad({
-  appendDigit,
-  submitDigits,
-  backspaceDigit,
-  disabled = false,
-  fixed = false,
-  className,
-}: Props) {
+  function press(key: string) {
+    if (key === "OK") {
+      if (!selected) return
+      select(selected)
+    } else if (key === "⌫") {
+      setDigits(value => value.slice(0, -1))
+    } else {
+      setDigits(value => value.length >= 4 ? key : value + key)
+    }
+  }
+
+  useEffect(() => {
+    panel.current?.querySelector("button")?.focus()
+  }, [])
+
+  useEffect(() => {
+    function remote(e: KeyboardEvent) {
+      const target = e.target as HTMLElement
+      if (e.altKey || e.ctrlKey || e.metaKey || target.closest("input,textarea,[contenteditable=true]")) return
+      const buttons = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>("button:not(.pad-close)") ?? [])
+      const i = Math.max(0, buttons.indexOf(target as HTMLButtonElement))
+      if (["Escape", "GoBack", "BrowserBack"].includes(e.key) || [10009, 461].includes(e.keyCode)) onClose()
+      else if (e.key === "Backspace" && digits) press("⌫")
+      else if (e.key === "Backspace") onClose()
+      else if (/^[0-9]$/.test(e.key)) press(e.key)
+      else if (e.key === "Enter" || e.key === "Select" || e.keyCode === 13) press(keys[i])
+      else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        buttons[i - i % 3 + (i % 3 + (e.key === "ArrowRight" ? 1 : 2)) % 3]?.focus()
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        buttons[(i + (e.key === "ArrowUp" ? 9 : 3)) % 12]?.focus()
+      } else if (e.key === "Tab") buttons[(i + (e.shiftKey ? 11 : 1)) % 12]?.focus()
+      else return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    window.addEventListener("keydown", remote, true)
+    return () => window.removeEventListener("keydown", remote, true)
+  })
+
   return (
-    <div
-      className={`channel-numpad ${fixed ? "channel-numpad--fixed" : ""} ${disabled ? "channel-numpad--disabled" : ""} ${className ?? ""}`.trim()}
-      role="group"
-      aria-label="Channel number"
-    >
-      {KEYS.map((row) => (
-        <div key={row.join("")} className="channel-numpad__row">
-          {row.map((d) => (
-            <button
-              key={d}
-              type="button"
-              className="channel-numpad__key"
-              disabled={disabled}
-              onClick={() => appendDigit(d)}
-              aria-label={`Digit ${d}`}
-            >
-              {d}
-            </button>
-          ))}
-        </div>
+    <div ref={panel} role="dialog" aria-label="Channel number" className="channel-numpad">
+      <output aria-live="polite">
+        {digits ? digits + " · " + (selected?.name ?? selected?.slug ?? "Invalid channel") : "Channel 1–" + ordered.length}
+      </output>
+      {keys.map(key => (
+        <button type="button" key={key} onClick={() => press(key)}
+          aria-label={key === "⌫" ? "Backspace" : key === "OK" ? "Go to channel" : "Digit " + key}>
+          {key}
+        </button>
       ))}
-      <div className="channel-numpad__row">
-        <button
-          type="button"
-          className="channel-numpad__key channel-numpad__key--icon"
-          disabled={disabled}
-          onClick={backspaceDigit}
-          aria-label="Backspace"
-        >
-          <Delete size={20} strokeWidth={2} aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="channel-numpad__key"
-          disabled={disabled}
-          onClick={() => appendDigit("0")}
-          aria-label="Digit 0"
-        >
-          0
-        </button>
-        <button
-          type="button"
-          className="channel-numpad__key channel-numpad__key--icon channel-numpad__key--go"
-          disabled={disabled}
-          onClick={submitDigits}
-          aria-label="Go to channel"
-        >
-          <Check size={22} strokeWidth={2.5} aria-hidden />
-        </button>
-      </div>
+      <button className="pad-close" onClick={onClose}>Back</button>
     </div>
   )
 }

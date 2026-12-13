@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
 
+      - name: Test stream extraction
+        run: python -m unittest discover -s backend -p 'test_scrape.py'
+
       - name: Run scraper
         run: python backend/scrape.py --delay 1 -o backend/data/channels.json
 
@@ -54,6 +57,9 @@ jobs:
         env:
           SITE_URL: ${{ vars.SITE_URL }}
         run: node scripts/sitemap.mjs --channels ../backend/data/channels.json --out public
+
+      - name: Validate final catalog
+        run: python backend/validate_channels.py backend/data/channels.json
 
       - name: Commit and push if changed
         run: |

@@ -86,35 +86,7 @@ export function useTvRemote(handlers: TvRemoteHandlers) {
     if (digitsDisabled) clearTimer()
   }, [digitsDisabled, clearTimer])
 
-  const appendDigit = useCallback(
-    (d: string) => {
-      if (handlersRef.current.digitsDisabled) return
-      if (d.length !== 1 || d < "0" || d > "9") return
-      const next =
-        bufferRef.current.length >= 4 ? d : bufferRef.current + d
-      bufferRef.current = next
-      setDigitBuffer(next)
-      handlersRef.current.onDigitBuffer?.(next)
-      scheduleAutoSubmit()
-    },
-    [scheduleAutoSubmit],
-  )
-
-  const submitDigits = useCallback(() => {
-    clearTimer()
-    flushDigitsAsChannel()
-  }, [clearTimer, flushDigitsAsChannel])
-
-  const backspaceDigit = useCallback(() => {
-    if (handlersRef.current.digitsDisabled) return
-    if (bufferRef.current.length === 0) return
-    const next = bufferRef.current.slice(0, -1)
-    bufferRef.current = next
-    setDigitBuffer(next)
-    handlersRef.current.onDigitBuffer?.(next)
-    if (next.length === 0) clearTimer()
-    else scheduleAutoSubmit()
-  }, [scheduleAutoSubmit, clearTimer])
+  useEffect(() => clearTimer, [clearTimer])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -204,13 +176,7 @@ export function useTvRemote(handlers: TvRemoteHandlers) {
     flushDigitsAsChannel,
   ])
 
-  return {
-    digitBuffer,
-    resetBuffer: clearBuffer,
-    appendDigit,
-    submitDigits,
-    backspaceDigit,
-  }
+  return { digitBuffer }
 }
 
 // Use the rendered card positions so the same D-pad works across grid widths,

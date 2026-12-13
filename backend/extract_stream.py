@@ -147,28 +147,28 @@ def extract_channel_page(html: str, page_url: str) -> dict[str, Any]:
             out["stream_url"] = raw
             out["stream_type"] = "iframe"
 
-    # Regex fallback for m3u8 in inline scripts (if markup changes)
+    # Match the provider's player assignment before looking for unrelated
+    # playlists in scripts. Preserve encoded paths and query strings.
     if not out["stream_url"]:
-        m = re.search(
-            r'https?://[^\s"\'<>`]+\.m3u8[^\s"\'<>`]*',
-            html,
-            re.IGNORECASE,
-        )
-        if m:
-            out["stream_url"] = m.group(0)
+        scripts = html.replace(r"\/", "/").replace(r"\u0026", "&")
+        playlist = r"""https?://[^\s"'<>`]+?\.m3u8(?:[?#][^\s"'<>`]*)?"""
+        player = re.search(r"""\brawVideoUrl\s*=\s*["'`](""" + playlist + r""")["'`]""", scripts, re.I)
+        match = player or re.search(playlist + r"""(?=$|[\s"'<>`;,)])""", scripts, re.I)
+        if match:
+            out["stream_url"] = match.group(1 if player else 0).replace("&amp;", "&")
             out["stream_type"] = "hls"
 
     # MP3 / AAC / playlist URLs in inline scripts or text (radio embeds)
     if not out["stream_url"]:
         m = re.search(
-            r'https?://[^\s"\'<>]+\.(?:mp3|aac|pls|m3u)(?:\?[^\s"\'<>]*)?',
+            r"""https?://[^\s"'`<>]+\.(?:mp3|aac|pls|m3u)\b(?:\?[^\s"'`<>]*)?""",
             html,
             re.IGNORECASE,
         )
         if m:
             raw = m.group(0)
             out["stream_url"] = raw
-            lu = raw.lower()
+            lu = urlparse(raw).path.lower()
             if lu.endswith(".m3u8"):
                 out["stream_type"] = "hls"
             elif lu.endswith(".mp3") or "/mp3" in lu:
@@ -180,6 +180,10 @@ def extract_channel_page(html: str, page_url: str) -> dict[str, Any]:
 
     su = out.get("stream_url")
     if su:
+        su = urljoin(page_url, su).replace(" ", "%20")
+        out["stream_url"] = su
+        if urlparse(su).path.lower().endswith(".m3u8"):
+            out["stream_type"] = "hls"
         out["stream_host"] = urlparse(su).netloc or None
         out["requires_proxy"] = stream_requires_proxy(su)
 

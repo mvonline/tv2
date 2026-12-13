@@ -1,11 +1,10 @@
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { Grid3X3, ListChecks, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { ChannelCard } from "@/components/ChannelCard"
 import { CinemaHero } from "@/components/CinemaHero"
 import { ChannelDetailsRow } from "@/components/ChannelDetailsRow"
 import { ChannelListRow } from "@/components/ChannelListRow"
-import { ChannelNumpad } from "@/components/ChannelNumpad"
 import { DigitOverlay } from "@/components/DigitOverlay"
 import { ReorderableHomeChannels } from "@/components/ReorderableHomeChannels"
 import { SearchBar } from "@/components/SearchBar"
@@ -22,6 +21,29 @@ import { useTvRemote, DIGIT_AUTO_SUBMIT_AFTER_MS } from "@/hooks/useTvRemote"
 import { apiGetJson } from "@/lib/apiBase"
 import { watchUrlForChannel } from "@/lib/paths"
 import type { Channel } from "@/types/channel"
+
+// Defer card creation as well as image requests, including horizontal shelves.
+function ChannelBatch({ channels, render }: {
+  channels: Channel[]
+  render: (channel: Channel) => React.ReactNode
+}) {
+  const [limit, setLimit] = useState(24)
+  const next = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const button = next.current
+    if (!button || typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit(limit + 24)
+    }, { rootMargin: "360px" })
+    observer.observe(button)
+    return () => observer.disconnect()
+  }, [limit, channels.length])
+  return <>
+    {channels.slice(0, limit).map(ch => render(ch))}
+    {limit < channels.length && <button type="button" ref={next} className="btn-ghost"
+      onClick={() => setLimit(limit + 24)}>More channels</button>}
+  </>
+}
 
 function filterChannels(channels: Channel[], q: string): Channel[] {
   const s = q.trim().toLowerCase()
@@ -108,12 +130,7 @@ export function HomePage() {
     [forCategories, useDbCategories, dbCategories, channelConfig],
   )
 
-  const {
-    digitBuffer,
-    appendDigit,
-    submitDigits,
-    backspaceDigit,
-  } = useTvRemote({
+  const { digitBuffer } = useTvRemote({
     digitsDisabled: query.length > 0,
     onGoToChannelNumber: (n) => {
       const ch = ordered[n - 1]
@@ -302,7 +319,7 @@ export function HomePage() {
             {!query.trim() && featuredChannels.length > 0 && (
               <section className="cat-section" aria-labelledby="cat-featured">
                 <h2 className="cat-section__title" id="cat-featured">Featured</h2>
-                <div className={layoutClass}>{featuredChannels.map(ch => renderChannel(ch))}</div>
+                <div className={layoutClass}><ChannelBatch channels={featuredChannels} render={renderChannel} /></div>
               </section>
             )}
             {recentFiltered.length > 0 && (
@@ -317,9 +334,9 @@ export function HomePage() {
                   Recently watched
                 </h2>
                 {isCinema && layout === "thumbnail" ? (
-                  <div className="cinema-shelf"><div className={layoutClass}>{recentFiltered.map((ch) => renderChannel(ch))}</div></div>
+                  <div className="cinema-shelf"><div className={layoutClass}><ChannelBatch channels={recentFiltered} render={renderChannel} /></div></div>
                 ) : (
-                  <div className={layoutClass}>{recentFiltered.map((ch) => renderChannel(ch))}</div>
+                  <div className={layoutClass}><ChannelBatch channels={recentFiltered} render={renderChannel} /></div>
                 )}
               </section>
             )}
@@ -336,9 +353,9 @@ export function HomePage() {
                   Favorites
                 </h2>
                 {isCinema && layout === "thumbnail" ? (
-                  <div className="cinema-shelf"><div className={layoutClass}>{favoritesFiltered.map((ch) => renderChannel(ch))}</div></div>
+                  <div className="cinema-shelf"><div className={layoutClass}><ChannelBatch channels={favoritesFiltered} render={renderChannel} /></div></div>
                 ) : (
-                  <div className={layoutClass}>{favoritesFiltered.map((ch) => renderChannel(ch))}</div>
+                  <div className={layoutClass}><ChannelBatch channels={favoritesFiltered} render={renderChannel} /></div>
                 )}
               </section>
             )}
@@ -357,9 +374,9 @@ export function HomePage() {
                     {formatAiCategoryTitle(aiKey, useDbCategories ? dbCategories : null)}
                   </h2>
                   {isCinema && layout === "thumbnail" ? (
-                    <div className="cinema-shelf"><div className={layoutClass}>{list.map((ch) => renderChannel(ch))}</div></div>
+                    <div className="cinema-shelf"><div className={layoutClass}><ChannelBatch channels={list} render={renderChannel} /></div></div>
                   ) : (
-                    <div className={layoutClass}>{list.map((ch) => renderChannel(ch))}</div>
+                    <div className={layoutClass}><ChannelBatch channels={list} render={renderChannel} /></div>
                   )}
                 </section>
               )
@@ -372,13 +389,6 @@ export function HomePage() {
         <p className="muted home-empty">No channels match your search.</p>
       )}
 
-      <ChannelNumpad
-        appendDigit={appendDigit}
-        submitDigits={submitDigits}
-        backspaceDigit={backspaceDigit}
-        disabled={query.length > 0}
-        fixed
-      />
     </div>
   )
 }

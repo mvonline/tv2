@@ -31,6 +31,7 @@ export type AutoplayKeeper = {
 }
 
 export type AutoplayOptions = {
+  respectPause?: boolean
   /** Called when sound had to be dropped to get playback started. */
   onMutedFallback?: () => void
   /** Called when playback is wedged; reload the source / seek to live. */
@@ -39,7 +40,7 @@ export type AutoplayOptions = {
 
 export function createAutoplayKeeper(
   media: HTMLMediaElement,
-  { onMutedFallback, onStalled }: AutoplayOptions = {},
+  { onMutedFallback, onStalled, respectPause }: AutoplayOptions = {},
 ): AutoplayKeeper {
   let stopped = false
   let userPaused = false
@@ -102,7 +103,7 @@ export function createAutoplayKeeper(
   const onPause = () => {
     // Only a pause traceable to a recent interaction with the element counts as
     // intentional; otherwise the browser or the stream stopped us, so resume.
-    if (Date.now() - lastGestureAt <= USER_GESTURE_WINDOW_MS) {
+    if ((respectPause && media.readyState >= 2 && !media.ended) || Date.now() - lastGestureAt <= USER_GESTURE_WINDOW_MS) {
       userPaused = true
       return
     }

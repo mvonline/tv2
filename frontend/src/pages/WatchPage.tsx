@@ -10,7 +10,6 @@ import {
   PictureInPicture2,
   Shrink,
 } from "lucide-react"
-import { ChannelNumpad } from "@/components/ChannelNumpad"
 import { DigitOverlay } from "@/components/DigitOverlay"
 import { FavoriteButton } from "@/components/FavoriteButton"
 import { LiveClock } from "@/components/LiveClock"
@@ -40,7 +39,6 @@ import { channelFromRouteKey, watchUrlForChannel } from "@/lib/paths"
 import { channelLogoUrl } from "@/lib/publicUrl"
 
 const AMBILIGHT_KEY = "tv2-ambilight-settings"
-const CHANNEL_NUMBER_HINT_KEY = "tv2-channel-number-hint-dismissed"
 const AMBILIGHT_MIN_OPACITY = 0.2
 const AMBILIGHT_MAX_OPACITY = 2
 const WATCH_CHROME_AUTOHIDE_MS = 3200
@@ -145,15 +143,7 @@ export function WatchPage() {
   const [ambilightOpen, setAmbilightOpen] = useState(false)
   const [ambilight, setAmbilight] = useState(readAmbilightSettings)
   const [chromeHidden, setChromeHidden] = useState(false)
-  const [numpadOpen, setNumpadOpen] = useState(false)
   const [sidebarSearchFocused, setSidebarSearchFocused] = useState(false)
-  const [channelHintVisible, setChannelHintVisible] = useState(() => {
-    try {
-      return localStorage.getItem(CHANNEL_NUMBER_HINT_KEY) !== "1"
-    } catch {
-      return true
-    }
-  })
   const chromeHideTimer = useRef<number | null>(null)
 
   const setPipVideoRef = useCallback((el: HTMLVideoElement | null) => {
@@ -240,12 +230,7 @@ export function WatchPage() {
     navigate(watchUrlForChannel(next))
   }, [ordered, index, navigate])
 
-  const {
-    digitBuffer,
-    appendDigit: appendDigitRaw,
-    submitDigits,
-    backspaceDigit,
-  } = useTvRemote({
+  const { digitBuffer } = useTvRemote({
     onGoToChannelNumber: (n) => {
       const ch = ordered[n - 1]
       if (ch) navigate(watchUrlForChannel(ch))
@@ -253,34 +238,6 @@ export function WatchPage() {
     onChannelUp: goPrev,
     onChannelDown: goNext,
   })
-
-  const appendDigit = useCallback(
-    (digit: string) => {
-      appendDigitRaw(digit)
-      if (mobile) setNumpadOpen(true)
-    },
-    [appendDigitRaw, mobile],
-  )
-
-  const submitDigitsFromNumpad = useCallback(() => {
-    submitDigits()
-    if (mobile) setNumpadOpen(false)
-  }, [mobile, submitDigits])
-
-  const dismissChannelHint = useCallback(() => {
-    setChannelHintVisible(false)
-    try {
-      localStorage.setItem(CHANNEL_NUMBER_HINT_KEY, "1")
-    } catch {
-      /* ignore */
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!channelHintVisible) return
-    const id = window.setTimeout(dismissChannelHint, 8000)
-    return () => window.clearTimeout(id)
-  }, [channelHintVisible, dismissChannelHint])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -435,43 +392,6 @@ export function WatchPage() {
     writeRelatedDockOpenToStorage(false)
   }, [])
 
-  const swipeStartX = useRef<number | null>(null)
-  const swipeStartY = useRef<number | null>(null)
-
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    swipeStartX.current = e.touches[0].clientX
-    swipeStartY.current = e.touches[0].clientY
-  }, [])
-
-  const handleTouchEnd = useCallback(
-    (e: React.TouchEvent) => {
-      if (swipeStartX.current === null || swipeStartY.current === null) return
-      const startX = swipeStartX.current
-      const startY = swipeStartY.current
-      swipeStartX.current = null
-      swipeStartY.current = null
-
-      const dx = e.changedTouches[0].clientX - startX
-      const dy = e.changedTouches[0].clientY - startY
-
-      if (Math.abs(dy) > Math.abs(dx)) return // primarily vertical — ignore
-      if (Math.abs(dx) < 50) return // too short
-
-      if (theaterMode) return
-
-      if (dx < 0 && !sidebarCollapsed) {
-        // swipe left → close sidebar
-        setSidebarCollapsed(true)
-        writeSidebarCollapsed(true)
-      } else if (dx > 0 && sidebarCollapsed && startX < window.innerWidth * 0.25) {
-        // swipe right from left edge → open sidebar
-        setSidebarCollapsed(false)
-        writeSidebarCollapsed(false)
-      }
-    },
-    [theaterMode, sidebarCollapsed],
-  )
-
   if (status !== "ready" || !ordered.length) {
     return (
       <div className="page page--center">
@@ -561,11 +481,7 @@ export function WatchPage() {
       />
 
       <div className="watch-shell">
-        <div
-          className="watch-body"
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-        >
+        <div className="watch-body">
           <div className="watch-main">
             <header className="watch-bar watch-bar--overlay">
               <div className="watch-bar__brand">
@@ -590,20 +506,6 @@ export function WatchPage() {
                     {channel.name ?? channel.slug}
                   </span>
                 </h1>
-                {mobile && (
-                  <button
-                    type="button"
-                    className="channel-numpad-toggle"
-                    onClick={() => {
-                      setNumpadOpen((open) => !open)
-                      dismissChannelHint()
-                    }}
-                    aria-expanded={numpadOpen}
-                    aria-label={numpadOpen ? "Hide channel number pad" : "Show channel number pad"}
-                  >
-                    123
-                  </button>
-                )}
               </div>
 
               <div className="watch-bar__actions watch-bar__actions--pills">
@@ -737,26 +639,6 @@ export function WatchPage() {
               onClose={closeRelatedDock}
             />
 
-            <ChannelNumpad
-              appendDigit={appendDigit}
-              submitDigits={submitDigitsFromNumpad}
-              backspaceDigit={backspaceDigit}
-              className={mobile && numpadOpen ? "channel-numpad--watch" : "channel-numpad--watch-closed"}
-            />
-            {!mobile && channelHintVisible && (
-              <div className="channel-number-hint" role="status">
-                <span>
-                  Use number keys to jump channels
-                </span>
-                <button
-                  type="button"
-                  onClick={dismissChannelHint}
-                  aria-label="Dismiss channel number hint"
-                >
-                  x
-                </button>
-              </div>
-            )}
           </div>
 
           {!theaterMode && (

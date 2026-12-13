@@ -1,3 +1,4 @@
+import { compareChannels } from "./channelOrderStorage"
 import type { ChannelConfig } from "@/context/CategoriesContext"
 import type { CategoryConfig } from "@/types/categoryConfig"
 import type { Channel } from "@/types/channel"
@@ -57,9 +58,7 @@ function mergeInactiveIntoOther(
   }
   if (acc.length === 0) return
   const other = [...(map.get("other") ?? []), ...acc]
-  other.sort((a, b) =>
-    (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base" }),
-  )
+  other.sort(compareChannels)
   map.set("other", other)
 }
 
@@ -94,12 +93,10 @@ export function groupChannelsByAiCategory(
         const ia = idx[a.slug] ?? order.length
         const ib = idx[b.slug] ?? order.length
         if (ia !== ib) return ia - ib
-        return (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base" })
+        return compareChannels(a, b)
       })
     } else {
-      list.sort((a, b) =>
-        (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base" }),
-      )
+      list.sort(compareChannels)
     }
   }
 
@@ -166,7 +163,7 @@ export function groupChannelsByCategory(channels: Channel[]): Map<string, Channe
     map.set(key, list)
   }
   for (const list of map.values()) {
-    list.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base" }))
+    list.sort(compareChannels)
   }
   return new Map([...map.entries()].sort((a, b) => a[0].localeCompare(b[0])))
 }
