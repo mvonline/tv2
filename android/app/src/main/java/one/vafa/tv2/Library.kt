@@ -19,6 +19,14 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 class TVApp : Application(), ImageLoaderFactory {
+    val viewingTime = ViewingTime { id, elapsed ->
+        val server = getSharedPreferences("library", 0).getString("server", DEFAULT_SERVER) ?: DEFAULT_SERVER
+        val totals = viewingPrefs(server)
+        totals.edit().putLong(id, totals.getLong(id, 0L) + elapsed).apply()
+    }
+
+    fun viewingPrefs(server: String) = getSharedPreferences("viewing-" + Uri.encode(server), 0)
+
     override fun newImageLoader() = ImageLoader.Builder(this)
         .components { add(SvgDecoder.Factory()) }.build()
 }
@@ -45,6 +53,9 @@ class Library(app: Application) : AndroidViewModel(app) {
         private set
     val channels get() = directory.channels
     var browsingSection: Section? = null
+
+    fun viewingSnapshot(): Map<String, Long> =
+        getApplication<TVApp>().viewingPrefs(server).all.mapValues { it.value as Long }
 
     fun playbackSection(channel: Channel): Section =
         browsingSection?.takeIf { section -> section.rows.any { it.id == channel.id } }

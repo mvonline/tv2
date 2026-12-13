@@ -4,9 +4,9 @@ The Kotlin client uses Jetpack Compose and Media3 ExoPlayer. It runs on Android 
 
 ## Download the preview
 
-[Download TV2 0.0.2DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.2DEV-glass/TV2-0.0.2DEV-glass.apk) (13 MB). This build keeps the same version code as earlier 0.0.2DEV builds. Install the linked APK manually to get the new full-screen player controls.
+[Download TV2 0.0.3DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.3DEV/TV2-0.0.3DEV.apk) (13 MB). Version code 4 lets you install this preview over the previous GitHub preview.
 
-<img src="screenshots/TV2-TV.png" width="62%" alt="TV home with the Last viewed row and a right-hand category menu"> <img src="screenshots/TV2-Phone.png" width="26%" alt="Mobile home with a two-column channel grid">
+<img src="screenshots/TV2-TV.png" width="62%" alt="TV home with the Last viewed row and a right-hand category menu"> <img src="screenshots/TV2-menu-phone.png" width="26%" alt="Translucent category menu on mobile">
 
 ## Build and install
 
@@ -19,11 +19,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 For faster category switches on TV, the build converts bundled SVG logos to WebP thumbnails using Python 3 with PyGObject, GdkPixbuf, librsvg and Pillow. On Ubuntu install `python3-gi gir1.2-gdkpixbuf-2.0 librsvg2-common python3-pil`. Gradle checks `/usr/bin/python3` by default. Set `-PlogoPython=/path/to/python3` to use another interpreter. Run `./gradlew clean assembleDebug` after installing the dependencies. Unconverted logos remain available as SVGs.
 
-Use `./gradlew assemblePreview` for TV performance testing. The preview variant disables debugging and uses the local debug key so it can update a debug install signed on the same machine. Its APK is in `app/build/outputs/apk/preview/`.
+Run `./next-preview` once for each new preview. It advances `tv2Revision` in `gradle.properties`, which sets both the DEV version and Android version code. Commit that file with the release. Use `./gradlew assemblePreview` to rebuild or retry the same revision. The preview variant disables debugging and uses the local debug key so it can update a debug install signed on the same machine. Its APK is in `app/build/outputs/apk/preview/`.
 
 The debug APK is for local installation. Use a private release signing key for distribution.
 
 ## Browsing and sync
+
+From 0.0.3DEV, All channels, Favorites and each category show the most watched stations first. The primary player counts actual playback time on this device for each server. A visit counts after 15 seconds of playback. Pauses and buffering do not count. Viewing totals start from zero after upgrading and stay local. Ties keep their catalog order. Channel numbers never change with viewing time. Last viewed remains chronological.
 
 Home features the last channel played or the first playable channel on a fresh install. A horizontal Last viewed list shows up to 24 recently selected channels, newest first. The same list is available in the category menu. The complete numbered grid stays below it. Choosing a category opens its grid directly. The white frame indicates keyboard or remote focus. On TV use the refresh icon for manual sync. On phones open the menu to sync.
 

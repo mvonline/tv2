@@ -10,8 +10,9 @@ android {
         applicationId = "one.vafa.tv2"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.0.2DEV"
+        val revision = providers.gradleProperty("tv2Revision").get().toInt()
+        versionCode = revision + 1
+        versionName = "0.0.${revision}DEV"
     }
     buildTypes {
         create("preview") {

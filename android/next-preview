@@ -1,0 +1,17 @@
+#!/bin/sh
+# Advance once for a new preview, then rebuild the same revision with assemblePreview as needed.
+set -eu
+cd "$(dirname "$0")"
+python3 - <<'PY'
+from pathlib import Path
+import re
+
+path = Path("gradle.properties")
+data = path.read_text()
+pattern = r"^tv2Revision=(\d+)$"
+current, = re.findall(pattern, data, re.MULTILINE)
+revision = int(current) + 1
+path.write_text(re.sub(pattern, f"tv2Revision={revision}", data, flags=re.MULTILINE))
+print(f"Preparing 0.0.{revision}DEV (version code {revision + 1})")
+PY
+exec ./gradlew testDebugUnitTest assemblePreview "$@"

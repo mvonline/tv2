@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -357,13 +358,16 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf("All") }
     val directory = library.directory
-    val menu = remember(directory, library.favorites, library.recent, current, adding) {
+    // Take one snapshot per browse session so playback never moves the next channel.
+    val viewing = remember(library.server) { library.viewingSnapshot() }
+    val menu = remember(directory, library.favorites, library.recent, current, adding, viewing) {
         val sections = listOf(
             Section("All", "All channels", directory.channels),
             Section("Favorites", "Favorites", directory.channels.filter { it.id in library.favorites }),
             Section("Recent", "Last viewed", library.recent.mapNotNull(directory.byId::get))
         ) + directory.sections
-        if (!adding) sections else sections.map { section ->
+        val ranked = sections.map { it.rankedByViewingTime(viewing) }
+        if (!adding) ranked else ranked.map { section ->
             section.copy(rows = section.rows.filter { it.playable && !it.radio && it.id != current })
         }
     }
@@ -431,7 +435,11 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
         if (searching) closeSearch() else { tab = "All"; pending = lastCard ?: "" }
     }
     val sidebar: @Composable () -> Unit = {
-        Column(Modifier.width(196.dp).fillMaxHeight().background(Color(0xFF111313)).padding(10.dp)) {
+        val shape = RoundedCornerShape(22.dp)
+        val lens = remember { Brush.linearGradient(listOf(Color(0xCB36484A), Color(0xEC13191F), Color(0xDF202533))) }
+        val edge = remember { Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x15FFFFFF), Color(0x36FFFFFF))) }
+        Column(Modifier.width(206.dp).fillMaxHeight().padding(end = 8.dp, top = 8.dp, bottom = 8.dp)
+            .background(lens, shape).border(1.dp, edge, shape).padding(horizontal = 9.dp, vertical = 13.dp)) {
             Text("Categories", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp,
                 modifier = Modifier.padding(start = 10.dp, bottom = 10.dp))
             LazyColumn(Modifier.weight(1f).onPreviewKeyEvent { event ->
@@ -455,17 +463,24 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                 }
             }
             Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = Panel)
+            HorizontalDivider(color = Color.White.copy(alpha = .16f))
             val stamp = library.lastSync
             val time = remember(stamp) {
                 if (stamp == 0L) "Not synced yet" else "Synced " +
                     java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(stamp))
             }
-            Text(time, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
-            if (!wide) Action(if (library.busy) "Syncing…" else "Sync", modifier = Modifier.fillMaxWidth()) {
-                if (!library.busy) library.load(library.server) { messageSynced() }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (wide) Text(time, color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                else {
+                    HeaderIcon("Sync", Icons.Default.Refresh, library.busy) {
+                        if (!library.busy) library.load(library.server) { messageSynced() }
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+                HeaderIcon(if (adding) "Cancel" else "Settings", if (adding) Icons.Default.Close else Icons.Default.Settings, click = settings)
             }
-            Action(if (adding) "Cancel" else "Settings", modifier = Modifier.fillMaxWidth(), click = settings)
+            if (!wide) Text(time, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
         }
     }
     val content: @Composable () -> Unit = {
@@ -611,7 +626,7 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
     CompositionLocalProvider(LocalLayoutDirection provides if (wide) LayoutDirection.Ltr else LayoutDirection.Rtl) {
         if (wide) Row { Box(Modifier.weight(1f)) { content() }; sidebar() }
         else ModalNavigationDrawer(drawerState = drawer, drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = Ink, modifier = Modifier.width(196.dp)) {
+            ModalDrawerSheet(drawerContainerColor = Color.Transparent, modifier = Modifier.width(206.dp)) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { sidebar() }
             }
         }) {
@@ -623,9 +638,10 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
 @Composable
 private fun MenuItem(section: Section, active: Boolean, requester: FocusRequester, choose: () -> Unit) {
     var focus by remember { mutableStateOf(false) }
-    Surface(onClick = choose, shape = Tile, color = if (focus) Color.White else if (active) Panel else Color.Transparent,
+    val shape = RoundedCornerShape(13.dp)
+    Surface(onClick = choose, shape = shape, color = if (focus) Color.White else if (active) Lime.copy(alpha = .13f) else Color.Transparent,
         modifier = Modifier.fillMaxWidth().then(if (active) Modifier.focusRequester(requester) else Modifier).onFocusChanged { focus = it.isFocused }
-            .border(2.dp, if (focus) Color.White else Color.Transparent, Tile)) {
+            .border(1.dp, if (focus) Lime else if (active) Lime.copy(alpha = .45f) else Color.Transparent, shape)) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(section.label, color = if (focus) Ink else if (active) Lime else Color.White, modifier = Modifier.weight(1f),
                 fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
