@@ -1,7 +1,7 @@
 import { ChannelNumber } from "@/components/ChannelNumber"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowLeft, Grid2X2, Grip, Heart, History, ListVideo, Play } from "lucide-react"
+import { ArrowLeft, Grid2X2, Grip, Heart, History, ListVideo, Play, Search, X } from "lucide-react"
 import { useCategoriesConfig } from "@/context/CategoriesContext"
 import { useChannels } from "@/context/ChannelsContext"
 import { useFavorites } from "@/context/FavoritesContext"
@@ -18,6 +18,11 @@ import type { Channel } from "@/types/channel"
 import "./discover.css"
 
 import { CategoryArt, tileColor, tileAccent } from "./CategoryArt"
+
+function searchText(value: string) {
+  return value.toLowerCase().replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) & 15))
+    .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[\s_–-]|\u200c/g, "")
+}
 
 function ChannelGrid({ list, preview = false, start = false }: {
   list: Channel[]
@@ -79,7 +84,7 @@ function GenreStrip({ genre, title, channels }: { genre: string; title: string; 
 }
 
 export default function Discover() {
-  const { ordered, status, reload } = useChannels()
+  const { ordered, numbers, status, reload } = useChannels()
   const { categories, useDbCategories, channelConfig } = useCategoriesConfig()
   const db = useDbCategories ? categories : null
   const groups = useMemo(() => groupChannelsByAiCategory(ordered, db, channelConfig), [ordered, db, channelConfig])
@@ -90,15 +95,39 @@ export default function Discover() {
   }, [groups])
   const { favoriteChannelsInOrder, isFavorite, toggleFavorite } = useFavorites()
   const { recentChannels } = useRecentlyWatched()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const search = useRef<HTMLInputElement>(null)
+  const restoreHero = useRef(false)
+  const query = params.get("q") ?? ""
+  const term = searchText(query)
+  function changeQuery(value: string) {
+    const next = new URLSearchParams(params)
+    if (value) next.set("q", value)
+    else next.delete("q")
+    setParams(next, { replace: true, preventScrollReset: true })
+  }
+  const results = useMemo(() => {
+    if (!term) return []
+    if (/^\d+$/.test(term)) return ordered.filter(c => numbers.get(c.page_url) === Number(term))
+    return ordered.filter(c => searchText(c.name ?? "").includes(term) || searchText(c.slug).includes(term))
+  }, [term, ordered, numbers])
   const section = params.get("browse")
   const navigate = useNavigate()
   const [pad, setPad] = useState(false)
   const root = useRef<HTMLElement>(null)
   const last = useRef<string | null>(null)
-  const hero = ordered.find(c => c.slug === "persiana-sports") ?? groups.get("sport")?.[0] ?? ordered[0]
   const favorites = useMemo(() => favoriteChannelsInOrder(ordered), [favoriteChannelsInOrder, ordered])
   const recent = useMemo(() => recentChannels(ordered), [recentChannels, ordered])
+  const hero = useMemo(() => {
+    const playable = (c: Channel) => Boolean(c.stream_url || c.raw_iframe_src)
+    const preferred = recent.find(playable) ?? favorites.find(playable)
+    if (preferred) return preferred
+    const pool = ordered.filter(playable)
+    const today = new Date()
+    const day = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000
+    return pool.length ? pool[day % pool.length] : undefined
+  }, [recent, favorites, ordered])
+  const heroLogo = channelLogoUrl(hero?.logo)
   const list = section === "favorites" ? favorites
     : section === "recent" ? recent : groups.get(section ?? "") ?? []
   const title = section === "favorites" ? "Favorites" : section === "recent" ? "Recently watched"
@@ -121,7 +150,38 @@ export default function Discover() {
     else if (television) root.current?.querySelector<HTMLElement>("[data-start]")?.focus({ preventScroll: true })
   }, [section, status])
 
+  useEffect(() => {
+    if (!query && restoreHero.current) {
+      restoreHero.current = false
+      root.current?.querySelector<HTMLElement>("[data-start]")?.focus()
+    }
+  }, [query])
+
   useRemote(!pad, (key, event) => {
+    const input = search.current
+    if (input && !digitBuffer) {
+      if (key === "Escape" && (query || document.activeElement === input)) {
+        if (query) {
+          restoreHero.current = true
+          changeQuery("")
+        } else root.current?.querySelector<HTMLElement>("[data-start]")?.focus()
+        return true
+      }
+      if (document.activeElement === input) {
+        const first = root.current?.querySelector<HTMLElement>("[data-start]")
+        if (key === "ArrowDown") { first?.focus(); return true }
+        if (key === "Enter" && term) {
+          if (!event.repeat) first?.click()
+          return true
+        }
+        return false
+      }
+      if (key === "/" || key === "ColorF1Green") { input.focus(); return true }
+      if (key === "ArrowUp" && document.activeElement?.matches("[data-start]")) {
+        input.focus()
+        return true
+      }
+    }
     if (key === "ColorF0Red" && television) { setPad(true); return true }
     if (key === "Escape" && section && !digitBuffer) { navigate("/", { replace: true }); return true }
     const current = document.activeElement as HTMLElement
@@ -130,7 +190,7 @@ export default function Discover() {
       return true
     }
     if (!key.startsWith("Arrow")) return false
-    const items = Array.from(root.current!.querySelectorAll<HTMLElement>("a,button"))
+    const items = Array.from(root.current!.querySelectorAll<HTMLElement>("a,button,input"))
     const index = items.indexOf(current)
     const step = key === "ArrowLeft" || key === "ArrowUp" ? -1 : 1
     let next = items[index + step]
@@ -158,15 +218,29 @@ export default function Discover() {
       <Link to="/?browse=recent" data-section="recent"><History/>Recent</Link>
       <Link to="/multiview"><Grid2X2/>Multi View</Link>
       {television && <button className="d-pad" aria-label="Channel number pad" onClick={() => setPad(true)}><Grip/>123</button>}
+      {!section && <div role="search" className="d-search">
+        <Search aria-hidden="true"/>
+        <input ref={search} type="search" aria-label="Search channels" placeholder="Channel name or number"
+          dir="auto" autoComplete="off" spellCheck={false} enterKeyHint="search" value={query}
+          onChange={event => changeQuery(event.target.value)} />
+        {query && <button aria-label="Clear search" onClick={() => { changeQuery(""); search.current?.focus() }}><X/></button>}
+      </div>}
     </nav>
     {status === "loading" ? <p>Loading…</p> : status === "error" ? <button onClick={reload}>Retry</button> :
-    section ? <>
+    !section && term ? <>
+      <h1 aria-live="polite">Search results <small>{results.length}</small></h1>
+      {results.length ? <ChannelGrid key={term} list={results} start /> :
+        <p>No channels found. Try another name or channel number.</p>}
+    </> : section ? <>
       <h1><Link to="/" aria-label="Back to categories" data-start={!list.length || undefined}><ArrowLeft/></Link>{title} <small>{list.length}</small></h1>
       {!list.length && <p>{section === "favorites" ? "Use the heart to save channels here." : "No channels yet."}</p>}
       <ChannelGrid key={section} list={list} start />
     </> : <>
       {hero && <section>
-        <div className="broadcast" aria-hidden="true">
+        <div className={heroLogo ? "broadcast branded" : "broadcast"} aria-hidden="true">
+          {heroLogo && <img src={heroLogo} alt="" decoding="async" onError={e => {
+            e.currentTarget.parentElement?.classList.remove("branded")
+          }}/>}
           <svg viewBox="0 0 500 180" preserveAspectRatio="xMaxYMid slice">
             <path fill="#90db42" d="M0 180L140 0h32L32 180zm60 0L200 0h70L130 180zm110 0L310 0h190v180z"/>
             <g fill="#132616" transform="rotate(-18 340 90)">
@@ -176,10 +250,10 @@ export default function Discover() {
             </g>
           </svg>
         </div>
-        <div className="d-meta"><strong>● LIVE</strong> {ordered.indexOf(hero)+1} · {formatAiCategoryTitle(genres.get(hero) ?? "other", db)}</div>
+        <div className="d-meta"><strong>{hero === recent[0] ? "RECENT" : isFavorite(hero) ? "FAVORITE" : "TODAY"}</strong> {ordered.indexOf(hero)+1} · {formatAiCategoryTitle(genres.get(hero) ?? "other", db)}</div>
         <h1>{hero.name || hero.slug}</h1>
         <div className="d-actions">
-          <Link to={watchUrlForChannel(hero)} data-start><Play fill="currentColor"/>Watch live</Link>
+          <Link to={watchUrlForChannel(hero)} data-start><Play fill="currentColor"/>{genres.get(hero) === "radio" ? "Listen live" : "Watch live"}</Link>
           <button onClick={() => toggleFavorite(hero)} aria-label="Favorite" aria-pressed={isFavorite(hero)}>
             <Heart fill={isFavorite(hero) ? "currentColor" : "none"}/>
           </button>

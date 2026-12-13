@@ -39,7 +39,8 @@ class ScraperTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_channels({"count": 1, "channels": [{"stream_url": url}]})
 
-    def test_failed_scrape_keeps_previous_file(self):
+    @patch("scrape.merge_iptv")
+    def test_failed_scrape_keeps_previous_file(self, _merge):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "channels.json"
             old = {"page_url": self.page, "stream_url": self.url, "stream_type": "hls"}

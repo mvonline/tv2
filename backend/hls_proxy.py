@@ -13,6 +13,7 @@ from urllib.parse import urlencode, urljoin, urlparse
 
 import httpx
 import aparatchii
+from bein_streams import is_bein_url
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -103,6 +104,11 @@ _PERMANENT_STATUSES = frozenset({400, 401, 403, 404, 410, 451})
 def allowed_host(hostname: str) -> bool:
     h = hostname.lower()
     return any(h == s or h.endswith("." + s) if not s.startswith(".") else h.endswith(s) for s in _ALLOWED_SUFFIXES)
+
+
+def allowed_url(url: str) -> bool:
+    parsed = urlparse(url)
+    return is_bein_url(url) or (parsed.scheme in ("http", "https") and allowed_host(parsed.netloc))
 
 
 def upstream_headers(hostname: str) -> dict[str, str]:
@@ -216,7 +222,10 @@ async def _fetch_upstream_manifest(url: str) -> tuple[str, str]:
     upstream = url
     if target.netloc == aparatchii.HOST and target.path.endswith("/playlist.m3u8") and not target.query:
         upstream = await aparatchii.resolve_master(client, url)
-    r = await client.get(upstream, headers=upstream_headers(target.netloc))
+    if is_bein_url(upstream):
+        r = await client.get(upstream, follow_redirects=False)
+    else:
+        r = await client.get(upstream, headers=upstream_headers(target.netloc))
     r.raise_for_status()
     body = r.text
     resolved = str(r.url) or url
@@ -338,8 +347,7 @@ def rewrite_line(line: str, playlist_base: str, proxy_self: str) -> str:
         inner = m.group(1)
         try:
             abs_u = urljoin(playlist_base, inner)
-            p = urlparse(abs_u)
-            if allowed_host(p.netloc):
+            if allowed_url(abs_u):
                 prox = proxy_link(proxy_self, abs_u)
                 return trimmed.replace(m.group(0), f'URI="{prox}"')
         except Exception:
@@ -350,8 +358,7 @@ def rewrite_line(line: str, playlist_base: str, proxy_self: str) -> str:
 
     try:
         abs_u = urljoin(playlist_base, trimmed)
-        p = urlparse(abs_u)
-        if allowed_host(p.netloc):
+        if allowed_url(abs_u):
             return proxy_link(proxy_self, abs_u)
     except Exception:
         pass
@@ -480,7 +487,7 @@ async def proxy_hls(request: Request, url: str | None = None, ref: str | None = 
     except Exception:
         return Response("Invalid url", status_code=400)
 
-    if target.scheme not in ("http", "https") or not allowed_host(target.netloc):
+    if not allowed_url(url):
         return Response("Host not allowed", status_code=403)
 
     lower = url.lower()
@@ -531,11 +538,15 @@ async def proxy_hls(request: Request, url: str | None = None, ref: str | None = 
     # receiving data before the full segment has been fetched from upstream, while
     # accumulating a bounded copy so following viewers use the shared cache.
     client = await get_client()
-    req = client.build_request("GET", url, headers=upstream_headers(target.netloc))
+    bein = is_bein_url(url)
+    req = client.build_request("GET", url, headers={} if bein else upstream_headers(target.netloc))
     _active_upstream_segments += 1
     _segment_upstream_requests += 1
     try:
-        r = await client.send(req, stream=True)
+        if bein:
+            r = await client.send(req, stream=True, follow_redirects=False)
+        else:
+            r = await client.send(req, stream=True)
     except httpx.HTTPError:
         _active_upstream_segments -= 1
         if reserved:

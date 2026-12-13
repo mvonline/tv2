@@ -5,6 +5,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
 COPY backend/data/channels.json ../backend/data/channels.json
+COPY backend/topic_rules.json ../backend/topic_rules.json
 COPY logo ../logo
 COPY frontend ./
 

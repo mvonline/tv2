@@ -44,7 +44,9 @@ export function applyChannelOrder(
   savedOrder: string[] | null,
 ): Channel[] {
   if (!savedOrder?.length) {
-    return [...channels].sort(compareChannels)
+    // Append supplemental streams so the established remote numbers stay stable.
+    const extra = (c: Channel) => c.page_url.startsWith("https://iptv-org.github.io/iptv/")
+    return [...channels.filter(c => !extra(c)).sort(compareChannels), ...channels.filter(extra)]
   }
   const byUrl = new Map(channels.map((c) => [c.page_url, c]))
   const seen = new Set<string>()

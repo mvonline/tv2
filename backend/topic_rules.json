@@ -1,0 +1,24 @@
+{
+  "stations": {
+    "ekran-movies": "movie", "noor-tv": "education", "faratar-tv-irib-uhd": "national",
+    "payame-afghan-tv": "entertainment", "payam-javan": "entertainment", "payam-aramesh": "religious",
+    "irib-varzesh-live-tv": "sport", "varzish-tv": "sport", "persiana-fight": "sport",
+    "irib-pooya": "kids", "irib-omid": "kids", "persiana-teen": "kids",
+    "irib-namayesh": "movie", "irib-tamasha": "series", "irib-nasim-live": "entertainment",
+    "irib-mostanad": "documentary", "irib-amoozesh": "education", "irib-tv4": "education",
+    "irib-quran": "religious", "irib-salamat": "lifestyle",
+    "irinn-2-shabakeh-khabar-2": "news", "shabakeh-khabar-live": "news",
+    "iran-international-live": "news", "afghanistan-international-live-tv": "news", "trt-world-hd": "news",
+    "gem-food": "lifestyle", "gem-food-2": "lifestyle", "gem-fit": "lifestyle",
+    "gem-life": "lifestyle", "persiana-voyage": "lifestyle", "go2-travel": "lifestyle",
+    "gem-fashion": "lifestyle", "persiana-travel": "lifestyle",
+    "gem-drama": "series", "gem-comedy": "entertainment", "iran-comedy": "entertainment",
+    "persiana-comedy": "entertainment", "national-geographic-abu-dhabi": "documentary"
+  },
+  "topics": {
+    "film": "movie", "series": "series", "religion": "religious", "religious": "religious",
+    "music": "music", "kids": "kids", "news": "news", "politics": "news",
+    "scientific": "documentary", "education": "education", "sport": "sport",
+    "entertainment": "entertainment"
+  }
+}

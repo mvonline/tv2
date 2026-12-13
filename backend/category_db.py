@@ -22,6 +22,8 @@ DEFAULT_CATEGORY_ROWS: list[tuple[str, str, int]] = [
     ("lifestyle", "Lifestyle", 110),
     ("international", "International", 120),
     ("radio", "Radio", 130),
+    ("national", "National", 140),
+    ("regional", "Regional", 150),
     ("other", "Other", 9990),
 ]
 

@@ -14,6 +14,7 @@ type Props = {
   /** Multi-view: only one pane should be unmuted. */
   muted?: boolean
   tv?: boolean
+  maxVideoHeight?: number
   ambilight?: AmbilightSettings
 }
 
@@ -114,8 +115,10 @@ export function VideoPlayer({
   onVideoRef,
   muted = false,
   tv = false,
+  maxVideoHeight,
   ambilight = DEFAULT_AMBILIGHT,
 }: Props) {
+  const mosaic = tv && maxVideoHeight !== undefined
   const videoRef = useRef<HTMLVideoElement>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -257,16 +260,16 @@ export function VideoPlayer({
         // Do not download a high-resolution rendition for a small multiview
         // pane. CSS pixels are intentional: device pixel ratio should not turn
         // a 360p-sized pane into a 1080p network request.
-        capLevelToPlayerSize: true,
+        capLevelToPlayerSize: !mosaic,
         ignoreDevicePixelRatio: true,
         // Keep only a short live look-ahead. Large buffers waste entire
         // segments whenever a viewer changes channel or leaves the page.
-        maxBufferLength: 15,
-        maxMaxBufferLength: 20,
-        maxBufferSize: 16 * 1024 * 1024,
-        backBufferLength: 30,
+        maxBufferLength: mosaic ? 10 : 15,
+        maxMaxBufferLength: mosaic ? 12 : 20,
+        maxBufferSize: (mosaic ? 6 : 16) * 1024 * 1024,
+        backBufferLength: mosaic ? 0 : 30,
         // Start ABR estimate at 1 Mbps so the first segment isn't always lowest quality.
-        abrEwmaDefaultEstimate: 1_000_000,
+        abrEwmaDefaultEstimate: mosaic ? 400_000 : 1_000_000,
         // Give the proxy extra time to relay the first segment on slow uplinks.
         fragLoadingTimeOut: 20_000,
         manifestLoadingTimeOut: 15_000,
@@ -384,7 +387,21 @@ export function VideoPlayer({
 
     setError("HLS is not supported in this browser.")
     return undefined
-  }, [channel, url, hlsUrl, isHls, isIframe, channel.requires_proxy, tv])
+  }, [channel, url, hlsUrl, isHls, isIframe, channel.requires_proxy, tv, mosaic])
+
+  // Change the ABR ceiling in place so expanding a pane keeps its decoder alive.
+  useEffect(() => {
+    const hls = hlsRef.current
+    if (!hls || !mosaic || maxVideoHeight === undefined) return
+    const cap = () => {
+      if (!hls.levels.length) return
+      const firstLarger = hls.levels.findIndex(level => level.height > maxVideoHeight)
+      hls.autoLevelCapping = firstLarger < 0 ? -1 : Math.max(0, firstLarger - 1)
+    }
+    cap()
+    hls.on(Hls.Events.MANIFEST_PARSED, cap)
+    return () => { hls.off(Hls.Events.MANIFEST_PARSED, cap) }
+  }, [channel, url, hlsUrl, isHls, isIframe, tv, mosaic, maxVideoHeight])
 
   useEffect(() => {
     const video = videoRef.current

@@ -1,3 +1,4 @@
+import rules from "../../../backend/topic_rules.json"
 import { compareChannels } from "./channelOrderStorage"
 import type { ChannelConfig } from "@/context/CategoriesContext"
 import type { CategoryConfig } from "@/types/categoryConfig"
@@ -18,6 +19,8 @@ export const AI_CATEGORY_SECTION_ORDER: readonly string[] = [
   "lifestyle",
   "international",
   "radio",
+  "national",
+  "regional",
   "other",
 ]
 
@@ -62,17 +65,27 @@ function mergeInactiveIntoOther(
   map.set("other", other)
 }
 
-// A fresh scrape may be served before the optional AI labeling step.
+// Also repair older catalogs and unlabeled Docker volumes before applying admin overrides.
+const stations: Record<string,string> = rules.stations
+const topics: Record<string,string> = rules.topics
 function sourceCategory(channel: Channel): string {
-  const path = (channel.category_path ?? "").toLowerCase()
-  if (channel.media_type === "radio" || path.includes("radio")) return "radio"
-  if (/sport|varzesh|varzish|football/i.test(channel.slug)) return "sport"
-  if (/documentary|national-geographic/i.test(channel.slug)) return "documentary"
-  if (/news|politics/.test(path)) return "news"
-  if (path.includes("film")) return "movie"
-  if (path.includes("religio")) return "religious"
-  if (path.includes("scientific")) return "documentary"
-  return ["music", "kids", "series", "education", "entertainment"].find(key => path.includes(key)) ?? "other"
+  const path = (channel.category_path ?? "").toLowerCase().replace(/^\/|\/$/g, "")
+  const slug = channel.slug.toLowerCase()
+  if (channel.media_type === "radio" || path.includes("radio") ||
+      ["audio","aac","mp3"].includes(channel.stream_type ?? "")) return "radio"
+  if (Object.prototype.hasOwnProperty.call(stations, slug)) return stations[slug]
+  if (path === "irib-ostani-live-tv") return "regional"
+  if (path === "irib-live-tv") return slug.startsWith("ifilm") ? "movie" : "national"
+  if (slug.includes("radio")) return "radio"
+  const label = channel.ai_category?.trim().toLowerCase()
+  if (label && label !== "other") return label
+  if (/sport|varzesh|varzish|football/.test(slug)) return "sport"
+  if (/documentary|national-geographic|gem-nature/.test(slug)) return "documentary"
+  if (/movie|cinema|ifilm/.test(slug)) return "movie"
+  for (const token of path.split("-")) {
+    if (Object.prototype.hasOwnProperty.call(topics, token)) return topics[token]
+  }
+  return "other"
 }
 
 /**
@@ -89,12 +102,19 @@ export function groupChannelsByAiCategory(
   const channelOrder = channelConfig?.channel_order ?? {}
 
   const map = new Map<string, Channel[]>()
+  const sportEnabled = !dbCategories?.some(cat => cat.slug.toLowerCase() === "sport" && !cat.active)
   for (const c of channels) {
-    const base = c.ai_category?.trim().toLowerCase() || sourceCategory(c)
+    const base = sourceCategory(c)
     const key = (overrides[c.slug] ?? base).toLowerCase()
     const list = map.get(key) ?? []
     list.push(c)
     map.set(key, list)
+    // IRIB 3 also broadcasts live sport. Reuse its global channel number.
+    if (c.slug === "irib3-live" && key === "national" && sportEnabled) {
+      const sports = map.get("sport") ?? []
+      sports.push(c)
+      map.set("sport", sports)
+    }
   }
 
   // Sort channels within each category: respect custom order first, then alphabetical

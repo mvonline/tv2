@@ -11,6 +11,7 @@ Usage:
 
 from __future__ import annotations
 
+from pathlib import Path
 import argparse
 import json
 import os
@@ -34,27 +35,14 @@ TAXONOMY: tuple[str, ...] = (
     "lifestyle",
     "international",
     "radio",
+    "national",
+    "regional",
     "other",
 )
 
-AI_MODEL_LABEL = "name-heuristic-v1"
+AI_MODEL_LABEL = "topic-rules-v2"
 
-# First path segment of channel URLs → topic hint (site menu)
-SEGMENT_HINT: dict[str, str] = {
-    "sport-live-tv": "sport",
-    "film-live-tv": "movie",
-    "series-live-tv": "series",
-    "news-live-tv": "news",
-    "music-live-tv": "music",
-    "kids-live-tv": "kids",
-    "scientific-live-tv": "documentary",
-    "religion-live-tv": "religious",
-    "entertainment-live-tv": "entertainment",
-    "politics-live-tv": "news",
-    "iranian-live-radio": "radio",
-    "irib-live-tv": "news",
-    "irib-ostani-live-tv": "news",
-}
+RULES = json.loads(Path(__file__).with_name("topic_rules.json").read_text(encoding="utf-8"))
 
 # First matching rule wins; order matters (more specific before broad).
 KEYWORD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -66,7 +54,7 @@ KEYWORD_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("news", (
         "news", "headline", "breaking", "cnn", "bbc", "sky news", "al jazeera", "aljazeera",
-        "press tv", "irib", "payam", "bulletin", "journal", "24h news", "noticias",
+        "press tv", "bulletin", "journal", "24h news", "noticias",
     )),
     ("movie", (
         "movie", "film", "cinema", "cine ", " cine", "bollywood", "hollywood", "gem film",
@@ -117,14 +105,23 @@ def _first_path_segment(page_url: str) -> str:
 
 def categorize_channel(ch: dict[str, Any]) -> str:
     """Single topic from taxonomy using name, slug, and light URL/media hints."""
-    seg = _first_path_segment(ch.get("page_url") or "")
-    if seg in SEGMENT_HINT:
-        return SEGMENT_HINT[seg]
-    if ch.get("media_type") == "radio":
+    seg = (ch.get("category_path") or _first_path_segment(ch.get("page_url") or "")).strip("/").lower()
+    slug = (ch.get("slug") or "").lower()
+    if ch.get("media_type") == "radio" or "radio" in seg or ch.get("stream_type") in ("audio", "aac", "mp3"):
         return "radio"
+    if slug in RULES["stations"]:
+        return RULES["stations"][slug]
+    if seg == "irib-ostani-live-tv":
+        return "regional"
+    if seg == "irib-live-tv" and not slug.startswith("ifilm"):
+        return "national"
+    if "radio" in slug:
+        return "radio"
+    for token in seg.split("-"):
+        if token in RULES["topics"] and token != "entertainment":
+            return RULES["topics"][token]
 
     name = (ch.get("name") or "").lower()
-    slug = (ch.get("slug") or "").lower()
     blob = f" {name} {slug} "
 
     for category, keywords in KEYWORD_RULES:
@@ -132,7 +129,7 @@ def categorize_channel(ch: dict[str, Any]) -> str:
             if kw in blob:
                 return category
 
-    return "other"
+    return "entertainment" if "entertainment" in seg else "other"
 
 
 def run(payload: dict[str, Any]) -> None:

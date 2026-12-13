@@ -8,6 +8,8 @@ type Props = {
   className?: string
   onVideoRef?: (el: HTMLVideoElement | null) => void
   muted?: boolean
+  tv?: boolean
+  maxVideoHeight?: number
   ambilight?: AmbilightSettings
 }
 
@@ -38,6 +40,8 @@ export function StreamPlayer({
   className,
   onVideoRef,
   muted,
+  tv,
+  maxVideoHeight,
   ambilight,
 }: Props) {
   useLayoutEffect(() => {
@@ -49,6 +53,7 @@ export function StreamPlayer({
   if (isRadioChannel(channel)) {
     return (
       <RadioPlayer
+        tv={tv}
         channel={channel}
         className={className}
         muted={muted}
@@ -58,6 +63,8 @@ export function StreamPlayer({
   }
   return (
     <VideoPlayer
+      tv={tv}
+      maxVideoHeight={maxVideoHeight}
       channel={channel}
       className={className}
       onVideoRef={onVideoRef}

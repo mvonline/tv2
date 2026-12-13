@@ -11,12 +11,15 @@ import { useRemote } from "@/hooks/useRemote"
 import { television } from "@/lib/television"
 import { useFavorites } from "@/context/FavoritesContext"
 import { useRecentlyWatched } from "@/context/RecentlyWatchedContext"
+import "./player.css"
 import "./multi.css"
 import { watchUrlForChannel } from "@/lib/paths"
 import { channelLogoUrl } from "@/lib/publicUrl"
 
 const STORAGE_KEY = "tv2_multiview_v1"
 const SLOT_COUNT = 9
+const noGlow = { enabled: false, performanceMode: true, opacity: 0,
+  sides: { top: false, bottom: false, left: false, right: false } }
 
 type LayoutMode = 2 | 4 | 9
 
@@ -61,7 +64,7 @@ function visibleSlots(layout: LayoutMode): number {
 export function MultiViewPage() {
   const { ordered, status, numbers } = useChannels()
   const persisted = useMemo(() => loadPersisted(), [])
-  const [layout, setLayout] = useState<LayoutMode>(persisted?.layout ?? 4)
+  const [layout, setLayout] = useState<LayoutMode>(persisted?.layout ?? (television ? 2 : 4))
   const [slots, setSlots] = useState<(string | null)[]>(
     () => persisted?.slots ?? Array(SLOT_COUNT).fill(null),
   )
@@ -192,6 +195,7 @@ export function MultiViewPage() {
     </header>
     <div className={'mv-grid mv-' + layout}>
       {slots.slice(0,n).map((url,i) => {
+        if (television && maximizedSlot !== null && maximizedSlot !== i) return null
         const ch = channels.get(url ?? "")
         const expanded = maximizedSlot === i
         const active = audioSlot === i && !!ch
@@ -214,7 +218,9 @@ export function MultiViewPage() {
             </div>
             {channelSupportsMultiViewStream(ch) ?
               <div className="multiview-pane__player" onClick={expand}>
-                <StreamPlayer channel={ch} className="multiview-player" muted={!active}/>
+                <StreamPlayer channel={ch} className="multiview-player" muted={!active}
+                  tv={television} ambilight={television ? noGlow : undefined}
+                  maxVideoHeight={television ? (expanded ? Infinity : n === 2 ? 540 : 360) : undefined}/>
               </div> : <Link to={watchUrlForChannel(ch)}>Open full player</Link>}
           </>}
         </section>

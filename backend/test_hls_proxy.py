@@ -126,3 +126,16 @@ class SegmentCoalescingTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class BeinProxyTests(unittest.TestCase):
+    def test_scoped_rewrite(self):
+        from bein_streams import MENA, XTRA
+        proxy = "https://tv2.vafa.one/proxy/hls"
+        for root, child in [(MENA, "tracks-v1a1/mono.ts.m3u8"),
+                            (MENA, "tracks-v1a1/2026/12/13/16/28/20-10000.ts"),
+                            (XTRA, "playlistR720P_873140.ts")]:
+            self.assertEqual(hls_proxy.rewrite_line(child, root, proxy),
+                             hls_proxy.proxy_link(proxy, root + child))
+        for url in (MENA + "../other/index.m3u8", MENA + "index.m3u8?x=1",
+                    XTRA + "other.ts", XTRA.replace("https:", "http:") + "playlist.m3u8"):
+            self.assertFalse(hls_proxy.allowed_url(url))

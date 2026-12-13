@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120">
+  <rect x="3" y="4" width="234" height="112" rx="14" fill="#a42d1f"/>
+  <path d="M170 4h51L148 116H97Z" fill="#fff" opacity=".06"/>
+  <g text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-weight="bold">
+    <text x="120" y="63" font-size="56">OMAN</text>
+    <text x="120" y="96" font-size="27" letter-spacing="1">SPORTS</text>
+  </g>
+</svg>

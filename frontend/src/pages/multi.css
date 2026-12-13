@@ -140,3 +140,11 @@
   .mv-tools {font-size:13px}
   .mv-tools button {padding:.42em}
 }
+.mv {--lime:#b7fa58}
+.mv .station-poster {width:90%;height:65%;padding:4%;gap:8%}
+.mv .station-copy strong {font-size:clamp(14px,1.55vw,28px)}
+.mv .station-disc {box-shadow:0 0 0 3px #ad91ff}
+.mv .station-wave {height:1.6vh}
+.mv .station-wave i {animation:none}
+.mv .radio-shell {align-items:center;justify-content:center}
+.mv .radio-shell__controls {padding:3px}

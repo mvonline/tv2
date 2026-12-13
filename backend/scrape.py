@@ -24,6 +24,7 @@ from config import (
     USER_AGENT,
 )
 from extract_stream import extract_channel_page
+from iptv_channels import merge_iptv
 from logos import download_channel_logo
 from validate_channels import validate_channels
 
@@ -209,6 +210,10 @@ def run(
         meta["media_type"] = "radio" if "radio" in cat else "tv"
         channels.append(meta)
         time.sleep(delay_s)
+
+    # A successful secondary feed must not mask a failed primary scrape.
+    if categories is None and any(c.get("stream_url") for c in channels):
+        merge_iptv(channels, previous)
 
     payload = {
         "source": BASE_URL,
