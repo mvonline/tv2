@@ -28,7 +28,7 @@ import coil.compose.AsyncImage
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, pip: Boolean,
-          controlsHidden: Boolean, hideControls: () -> Unit, back: () -> Unit, next: (Int) -> Unit, replay: (Channel) -> Unit, multi: () -> Unit, picture: (() -> Unit)?) {
+          controlsHidden: Boolean, hideControls: () -> Unit, channelList: Boolean, toggleChannels: () -> Unit, next: (Int) -> Unit, replay: (Channel) -> Unit, multi: () -> Unit, picture: (() -> Unit)?) {
     val context = LocalContext.current
     var extra by remember { mutableStateOf<ExoPlayer?>(null) }
     var alternate by remember(second) { mutableStateOf(false) }
@@ -54,7 +54,7 @@ fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, 
         extra?.volume = if (alternate) 1f else 0f
         onDispose { player.volume = 1f }
     }
-    LaunchedEffect(controlsHidden, pip) { if (!controlsHidden && !pip) first.requestFocus() }
+    LaunchedEffect(controlsHidden, pip, channelList) { if (!controlsHidden && !pip && !channelList) first.requestFocus() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val other = extra
@@ -67,7 +67,9 @@ fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, 
                 Screen(second, other, Modifier.weight(1f).fillMaxWidth(), pip)
             }
         }
-        if (!pip && !controlsHidden) {
+        if (!pip && channelList) {
+            ChannelSidebar(library.playbackSection(channel), channel, second, toggleChannels, replay)
+        } else if (!pip && !controlsHidden) {
             val previous = remember(channel, second, library.recent, library.directory) {
                 library.playbackSection(channel).lastViewed(library.recent, channel, second)
             }
@@ -98,7 +100,7 @@ fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, 
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassButton("Channels", back, Modifier.focusRequester(first)) { Icon(Icons.AutoMirrored.Filled.List, null, tint = it) }
+                    GlassButton("Channels", toggleChannels, Modifier.focusRequester(first)) { Icon(Icons.AutoMirrored.Filled.List, null, tint = it) }
                     GlassButton("Previous channel", { next(-1) }) { Icon(painterResource(R.drawable.ic_previous), null, tint = it) }
                     GlassButton(if (playing) "Pause" else "Play", {
                         player.playWhenReady = !playing

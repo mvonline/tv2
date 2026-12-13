@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(false)
     private var digits by mutableStateOf("")
     private var editing by mutableStateOf(false)
+    private var channelList by mutableStateOf(false)
+    private var testKey by mutableStateOf<String?>(null)
     private var controlsHidden by mutableStateOf(false)
     private var interaction by mutableLongStateOf(0L)
     private var wakingKey: Int? = null
@@ -116,13 +118,27 @@ class MainActivity : ComponentActivity() {
                     val current = active
                     val player = controller
                     when {
-                        settings -> ServerSettings(library) { settings = false }
+                        testKey != null -> {
+                            BackHandler { testKey = null }
+                            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                                Text("Remote test", fontSize = 24.sp, color = Color.White)
+                                Text(testKey.orEmpty(), color = Lime, fontSize = 18.sp)
+                                Text("Press a remote button. Back exits. Keys handled by the TV or Android may not reach the app.",
+                                    color = Muted)
+                                Action("Close") { testKey = null }
+                            }
+                        }
+                        settings -> ServerSettings(library, { testKey = "Waiting for a key…" }) { settings = false }
                         current != null && !adding -> {
                             BackHandler {
-                                if (controlsHidden) revealControls() else closePlayer()
+                                when {
+                                    channelList -> toggleChannels()
+                                    controlsHidden -> revealControls()
+                                    else -> closePlayer()
+                                }
                             }
-                            LaunchedEffect(current.id, second?.id, interaction, controlsHidden, pip, player) {
-                                if (!current.radio && !pip && !controlsHidden && player != null) {
+                            LaunchedEffect(current.id, second?.id, interaction, controlsHidden, channelList, pip, player) {
+                                if (!current.radio && !pip && !channelList && !controlsHidden && player != null) {
                                     delay(5000)
                                     controlsHidden = true
                                 }
@@ -138,7 +154,7 @@ class MainActivity : ComponentActivity() {
                                 onDispose { if (hideBars) bars.show(types) }
                             }
                             if (player != null) Watch(current, second, player, library, pip,
-                                controlsHidden = controlsHidden, hideControls = { controlsHidden = true }, back = ::closePlayer, next = ::step, replay = ::select,
+                                controlsHidden = controlsHidden, hideControls = { controlsHidden = true }, channelList = channelList, toggleChannels = ::toggleChannels, next = ::step, replay = ::select,
                                 multi = { if (second != null) second = null else adding = true },
                                 picture = if (canPip() && !current.radio && second == null) ::enterPip else null)
                             else CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -206,6 +222,7 @@ class MainActivity : ComponentActivity() {
         } else {
             if (c.radio || second == c) second = null
             controlsHidden = false
+            channelList = false
             active = c
             play(c)
         }
@@ -213,6 +230,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closePlayer() {
+        channelList = false
         controlsHidden = false
         returnChannel = active?.id
         digits = ""
@@ -235,6 +253,11 @@ class MainActivity : ComponentActivity() {
         lookupAndPlay { it.channels.getOrNull(number - 1)?.takeIf { c -> c.url != null } }
     }
 
+    private fun toggleChannels() {
+        channelList = !channelList
+        revealControls()
+    }
+
     private fun revealControls() {
         controlsHidden = false
         interaction++
@@ -254,10 +277,32 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(event)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val code = event.keyCode
+    override fun dispatchKeyEvent(raw: KeyEvent): Boolean {
+        if (testKey != null && raw.keyCode != KeyEvent.KEYCODE_BACK && raw.keyCode != KeyEvent.KEYCODE_BUTTON_B) {
+            if (raw.action == KeyEvent.ACTION_DOWN)
+                testKey = "${KeyEvent.keyCodeToString(raw.keyCode)}  (${raw.keyCode})"
+            return true
+        }
+        // Normalize both halves of a remote press. Leave text input and media keys to Android.
+        val code = when (raw.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BACK
+            KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                if (!editing && !settings) KeyEvent.KEYCODE_DPAD_CENTER else raw.keyCode
+            else -> raw.keyCode
+        }
+        val event = if (code == raw.keyCode) raw else KeyEvent(raw.downTime, raw.eventTime,
+            raw.action, code, raw.repeatCount, raw.metaState, raw.deviceId, raw.scanCode, raw.flags, raw.source)
         if (code == wakingKey) {
             if (event.action == KeyEvent.ACTION_UP) wakingKey = null
+            return true
+        }
+        if (active != null && !adding && !pip && !settings && event.action == KeyEvent.ACTION_DOWN &&
+            (code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_MENU ||
+                (controlsHidden && code == KeyEvent.KEYCODE_DPAD_RIGHT) ||
+                (channelList && code == KeyEvent.KEYCODE_DPAD_LEFT))) {
+            wakingKey = code
+            toggleChannels()
             return true
         }
         if (watchingVideo() && event.action == KeyEvent.ACTION_DOWN && code != KeyEvent.KEYCODE_BACK) {
@@ -279,8 +324,8 @@ class MainActivity : ComponentActivity() {
                     digits = (digits + (key - KeyEvent.KEYCODE_NUMPAD_0)).takeLast(4)
                 digits.isNotEmpty() && key == KeyEvent.KEYCODE_BACK -> digits = ""
                 digits.isNotEmpty() && key in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER) -> tune()
-                active != null && !adding && key == KeyEvent.KEYCODE_CHANNEL_UP -> step(1)
-                active != null && !adding && key == KeyEvent.KEYCODE_CHANNEL_DOWN -> step(-1)
+                active != null && !adding && (key == KeyEvent.KEYCODE_CHANNEL_UP || key == KeyEvent.KEYCODE_PAGE_UP) -> step(1)
+                active != null && !adding && (key == KeyEvent.KEYCODE_CHANNEL_DOWN || key == KeyEvent.KEYCODE_PAGE_DOWN) -> step(-1)
                 else -> return super.dispatchKeyEvent(event)
             }
             return true
@@ -326,7 +371,7 @@ fun Action(label: String, selected: Boolean = false, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun ServerSettings(library: Library, exit: () -> Unit) {
+private fun ServerSettings(library: Library, testRemote: () -> Unit, exit: () -> Unit) {
     var address by rememberSaveable { mutableStateOf(library.server) }
     BackHandler { if (!library.busy) { library.error = null; exit() } }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(20.dp),
@@ -346,6 +391,7 @@ private fun ServerSettings(library: Library, exit: () -> Unit) {
                 Action("Test & save", true) { library.load(address, onSaved = exit) }
                 Action("Default") { address = DEFAULT_SERVER; library.error = null }
             }
+            Action("Remote test", click = testRemote)
             Action("Cancel") { library.error = null; exit() }
         }
     }

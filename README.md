@@ -1,8 +1,10 @@
 # TV2 — channel guide, scraper & stack
 
-**[Download TV2 for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.3DEV/TV2-0.0.3DEV.apk)**
+**[Download TV2 for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.4DEV/TV2-0.0.4DEV.apk)**
 
-Android 7.0+ · 0.0.3DEV preview · 13 MB · [Setup and server settings](android/README.md)
+Android 7.0+ · 0.0.4DEV preview · 13 MB · [Setup and server settings](android/README.md)
+
+Open the [channel sidebar](android/screenshots/TV2-sidebar.png) during playback with the list icon, Guide or Menu. When controls are hidden, press Right. Use [Settings → Remote test](android/README.md#player-channel-list-and-remotes) to check which buttons reach the app.
 
 All channels, Favorites and each category put your most watched channels first without changing their numbers. Viewing time stays on your device. Browse the [translucent category menu](android/screenshots/TV2-menu-phone.png) on mobile or TV.
 

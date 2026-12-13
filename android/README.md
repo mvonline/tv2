@@ -4,7 +4,7 @@ The Kotlin client uses Jetpack Compose and Media3 ExoPlayer. It runs on Android 
 
 ## Download the preview
 
-[Download TV2 0.0.3DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.3DEV/TV2-0.0.3DEV.apk) (13 MB). Version code 4 lets you install this preview over the previous GitHub preview.
+[Download TV2 0.0.4DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.4DEV/TV2-0.0.4DEV.apk) (13 MB). Version code 5 lets you install this preview over the previous GitHub preview.
 
 <img src="screenshots/TV2-TV.png" width="62%" alt="TV home with the Last viewed row and a right-hand category menu"> <img src="screenshots/TV2-menu-phone.png" width="26%" alt="Translucent category menu on mobile">
 
@@ -22,6 +22,14 @@ For faster category switches on TV, the build converts bundled SVG logos to WebP
 Run `./next-preview` once for each new preview. It advances `tv2Revision` in `gradle.properties`, which sets both the DEV version and Android version code. Commit that file with the release. Use `./gradlew assemblePreview` to rebuild or retry the same revision. The preview variant disables debugging and uses the local debug key so it can update a debug install signed on the same machine. Its APK is in `app/build/outputs/apk/preview/`.
 
 The debug APK is for local installation. Use a private release signing key for distribution.
+
+## Player channel list and remotes
+
+![Channel sidebar over full-screen video](screenshots/TV2-sidebar.png)
+
+In 0.0.4DEV, choose the list icon during playback, press Guide or Menu, or press Right when controls are hidden. The translucent sidebar opens over the video and focuses the current station. Up and Down move through playable stations in the current category. OK tunes the highlighted station. Back, Left or a tap outside the panel dismisses it without stopping playback.
+
+CH+/CH− and Page Up/Page Down change stations. Enter, Numpad Enter, gamepad A and Select work like OK outside text fields. Open Settings → Remote test to see which key codes reach TV2. Press Back to exit. If a TV remote works in the television’s built-in apps, also try the Android box home screen. Check HDMI-CEC on both devices if the box receives no navigation commands.
 
 ## Browsing and sync
 
