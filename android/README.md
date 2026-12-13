@@ -2,6 +2,12 @@
 
 The Kotlin client uses Jetpack Compose and Media3 ExoPlayer. It runs on Android 7.0 (API 24) and newer and has both mobile and TV launcher entries.
 
+## Download the preview
+
+[Download TV2 0.0.2DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.2DEV-preview/TV2-0.0.2DEV-preview.apk) (13 MB). This test build uses the same version code as the earlier 0.0.2DEV debug APK. Install the preview manually to get the redesigned Home screen and smaller bundled logos.
+
+<img src="screenshots/TV2-TV.png" width="62%" alt="TV home with the last played channel and a right-hand category menu"> <img src="screenshots/TV2-Phone.png" width="26%" alt="Mobile home with a two-column channel grid">
+
 ## Build and install
 
 Use JDK 17 or 21 with Android SDK Platform 35 and Build Tools 35.0.0. Open this directory in Android Studio or set ANDROID_HOME and run the following from this directory.
@@ -11,9 +17,15 @@ Use JDK 17 or 21 with Android SDK Platform 35 and Build Tools 35.0.0. Open this 
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+For faster category switches on TV, the build converts bundled SVG logos to WebP thumbnails using Python 3 with PyGObject, GdkPixbuf, librsvg and Pillow. On Ubuntu install `python3-gi gir1.2-gdkpixbuf-2.0 librsvg2-common python3-pil`. Gradle checks `/usr/bin/python3` by default. Set `-PlogoPython=/path/to/python3` to use another interpreter. Run `./gradlew clean assembleDebug` after installing the dependencies. Unconverted logos remain available as SVGs.
+
+Use `./gradlew assemblePreview` for TV performance testing. The preview variant disables debugging and uses the local debug key so it can update a debug install signed on the same machine. Its APK is in `app/build/outputs/apk/preview/`.
+
 The debug APK is for local installation. Use a private release signing key for distribution.
 
 ## Browsing and sync
+
+Home features the last channel played or the first playable channel on a fresh install. The complete numbered grid stays below it. Choosing a category opens its grid directly. The white frame indicates keyboard or remote focus. On TV use the refresh icon for manual sync. On phones open the menu to sync.
 
 The vertical category menu is on the right. On a phone, tap ☰ or swipe from the right. Select the magnifying glass to open search. On TV, press Right from the last card in a row to enter the menu and Left to return to the grid. Search filters the selected list locally by name or number. TV channel numbers are shared across categories. Back from playback focuses the last channel in the grid, or the first available result if the current filter excludes it.
 

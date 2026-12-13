@@ -97,8 +97,15 @@ class Library(app: Application) : AndroidViewModel(app) {
             snapshot.getJSONObject("config"), nativeChannels) { url ->
             val uri = Uri.parse(url)
             val name = uri.lastPathSegment
-            if (name != null && name in bundledLogos && uri.path?.endsWith("/logo/$name") == true) {
-                "file:///android_asset/logo/$name"
+            val asset = if (name != null && uri.path?.endsWith("/logo/$name") == true) {
+                when {
+                    "$name.webp" in bundledLogos -> "$name.webp"
+                    name in bundledLogos -> name
+                    else -> null
+                }
+            } else null
+            if (asset != null) {
+                "file:///android_asset/logo/$asset"
             } else {
                 val key = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
                     .joinToString("") { "%02x".format(it) }

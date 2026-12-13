@@ -13,6 +13,13 @@ android {
         versionCode = 3
         versionName = "0.0.2DEV"
     }
+    buildTypes {
+        create("preview") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -52,6 +59,17 @@ val topicAssets = tasks.register<Sync>("topicAssets") {
         include(paths)
     }
     into(layout.buildDirectory.dir("generated/topicAssets"))
+    val converter = file("../thumbnail_logos.py")
+    val python = providers.gradleProperty("logoPython").orElse("/usr/bin/python3").get()
+    inputs.file(converter)
+    inputs.property("logoPython", python)
+    doLast {
+        if (File(python).canExecute()) {
+            val result = ProcessBuilder(python, converter.absolutePath, destinationDir.resolve("logo").absolutePath)
+                .inheritIO().start().waitFor()
+            if (result != 0) logger.warn("Logo conversion unavailable, retaining bundled SVGs")
+        }
+    }
 }
 android.sourceSets["main"].assets.srcDir(topicAssets)
 tasks.named("preBuild") { dependsOn(topicAssets) }

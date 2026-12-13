@@ -18,6 +18,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -42,6 +44,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,13 +58,12 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.drop
 
-val Lime = Color(0xFFB7FA58)
-val Ink = Color(0xFF090D14)
-val Panel = Color(0xFF18212E)
-val Muted = Color(0xFFA9B6C8)
-val Tile = RoundedCornerShape(14.dp)
+val Lime = Color(0xFF39ED98)
+val Ink = Color(0xFF070808)
+val Panel = Color(0xFF222526)
+val Muted = Color(0xFFACB1B3)
+val Tile = RoundedCornerShape(5.dp)
 
 class MainActivity : ComponentActivity() {
     private val library by viewModels<Library>()
@@ -245,8 +250,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun Action(label: String, selected: Boolean = false, modifier: Modifier = Modifier, click: () -> Unit) {
     var focus by remember { mutableStateOf(false) }
-    val bg = if (selected) Lime else Panel
-    Surface(onClick = click, shape = Tile, color = bg, contentColor = if (selected) Ink else Color.White,
+    val bg = if (focus) Color.White else if (selected) Lime else Panel
+    Surface(onClick = click, shape = Tile, color = bg, contentColor = if (focus || selected) Ink else Color.White,
         modifier = modifier.onFocusChanged { focus = it.isFocused }
             .border(2.dp, if (focus) Color.White else Color.Transparent, Tile)) {
         Text(label, Modifier.padding(horizontal = 15.dp, vertical = 13.dp), fontSize = 14.sp,
@@ -298,13 +303,22 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
         }
     }
     val selected = menu.find { it.key == tab } ?: menu.first()
-    val visible = remember(selected, query) { localSearch(selected.rows, query) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val home = !adding && selected.key == "All" && !searching && query.isEmpty()
+    val resume = library.recent.firstNotNullOfOrNull(directory.byId::get)
+    val featured = if (home) resume ?: selected.rows.firstOrNull { it.playable } else null
+    val visible = remember(selected, query, featured) {
+        if (featured != null) listOf(featured) + selected.rows
+        else localSearch(selected.rows, query)
+    }
     val focusManager = LocalFocusManager.current
     val grid = rememberLazyGridState()
-    LaunchedEffect(grid) { snapshotFlow { query to tab }.drop(1).collect { grid.scrollToItem(0) } }
+    fun updateQuery(value: String) {
+        query = value
+        grid.requestScrollToItem(0)
+    }
     DisposableEffect(Unit) { onDispose { edit(false) } }
     val searchField = remember { FocusRequester() }
-    var searching by rememberSaveable { mutableStateOf(false) }
     var focusSearch by remember { mutableStateOf(false) }
     val rail = androidx.compose.foundation.lazy.rememberLazyListState()
     val categoryFocus = remember { FocusRequester() }
@@ -314,9 +328,17 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
     val scope = rememberCoroutineScope()
     // A non-null target keeps focus in the grid until its lazy item is on screen.
     // The empty string selects the first card when opening a category.
-    var pending by remember { mutableStateOf<String?>(returnChannel ?: lastCard ?: "") }
+    // Give the feature its own grid key so the channel keeps its numbered position.
+    fun cellKey(index: Int, channel: Channel) =
+        if (featured != null && index == 0) "tv2:feature" else channel.id
+    var pending by remember {
+        mutableStateOf<String?>(if (home && lastCard == "tv2:feature" && featured?.id == returnChannel)
+            lastCard else returnChannel ?: lastCard ?: "")
+    }
     val target = remember(pending, visible) {
-        pending?.let { id -> visible.firstOrNull { it.id == id } ?: visible.firstOrNull() }
+        pending?.takeIf { visible.isNotEmpty() }?.let { id ->
+            if (id.isEmpty()) 0 else visible.indexOfLast { it.id == id }.coerceAtLeast(0)
+        }
     }
     fun closeSearch() {
         searching = false
@@ -331,16 +353,16 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
             if (returnChannel != null && directory.channels.isNotEmpty()) { query = ""; tab = "All" }
             return@LaunchedEffect
         }
-        if (grid.layoutInfo.visibleItemsInfo.none { it.key == target.id }) {
-            grid.scrollToItem(visible.indexOf(target))
+        if (grid.layoutInfo.visibleItemsInfo.none { it.index == target && it.key == cellKey(target, visible[target]) }) {
+            grid.scrollToItem(target)
         }
     }
     BackHandler(searching || tab != "All") {
         if (searching) closeSearch() else { tab = "All"; pending = lastCard ?: "" }
     }
     val sidebar: @Composable () -> Unit = {
-        Column(Modifier.width(196.dp).fillMaxHeight().background(Color(0xFF101722)).padding(10.dp)) {
-            Text("TV2", color = Lime, fontWeight = FontWeight.Black, fontSize = 25.sp,
+        Column(Modifier.width(196.dp).fillMaxHeight().background(Color(0xFF111313)).padding(10.dp)) {
+            Text("Categories", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp,
                 modifier = Modifier.padding(start = 10.dp, bottom = 10.dp))
             LazyColumn(Modifier.weight(1f).onPreviewKeyEvent { event ->
                 val key = event.nativeKeyEvent
@@ -351,17 +373,18 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
             }, state = rail, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(menu, key = { it.key }) { section ->
                     MenuItem(section, selected.key == section.key, categoryFocus) {
+                        // Reset in the same measure pass as the new list.
+                        grid.requestScrollToItem(0)
                         tab = section.key
                         query = ""
                         searching = false
                         focusSearch = false
-                        scope.launch {
-                            if (!wide) drawer.close()
-                            pending = ""
-                        }
+                        pending = ""
+                        if (!wide) scope.launch { drawer.close() }
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = Panel)
             val stamp = library.lastSync
             val time = remember(stamp) {
@@ -369,6 +392,9 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                     java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(stamp))
             }
             Text(time, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+            if (!wide) Action(if (library.busy) "Syncing…" else "Sync", modifier = Modifier.fillMaxWidth()) {
+                if (!library.busy) library.load(library.server) { messageSynced() }
+            }
             Action(if (adding) "Cancel" else "Settings", modifier = Modifier.fillMaxWidth(), click = settings)
         }
     }
@@ -376,28 +402,26 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (adding) "Add screen" else selected.label, color = Color.White,
-                        fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${visible.size} channels", color = Muted, fontSize = 12.sp)
+                Row(Modifier.width(104.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("tv2", color = Color.White, fontSize = 25.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Black)
+                    Icon(Icons.Default.PlayArrow, null, tint = Lime, modifier = Modifier.size(22.dp))
                 }
-                Action(if (library.busy) "Syncing…" else "Sync") {
+                Text(if (adding) "Add screen" else if (home) "Home" else selected.label,
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (wide) HeaderIcon("Sync", Icons.Default.Refresh, library.busy) {
                     if (!library.busy) library.load(library.server) { messageSynced() }
                 }
-                var iconFocus by remember { mutableStateOf(false) }
-                IconButton(onClick = {
+                HeaderIcon(if (searching) "Close search" else "Search",
+                    if (searching) Icons.Default.Close else Icons.Default.Search) {
                     if (searching) closeSearch() else {
                         pending = null
                         searching = true
                         focusSearch = true
                     }
-                }, modifier = Modifier.onFocusChanged { iconFocus = it.isFocused }
-                    .background(if (iconFocus) Lime else Panel, Tile)) {
-                    Icon(if (searching) Icons.Default.Close else Icons.Default.Search,
-                        contentDescription = if (searching) "Close search" else "Search",
-                        tint = if (iconFocus) Ink else Color.White)
                 }
-                if (!wide) Action("☰") {
+                if (!wide) HeaderIcon("Categories", Icons.Default.Menu) {
                     focusManager.clearFocus()
                     scope.launch { drawer.open() }
                 }
@@ -406,7 +430,7 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                 LaunchedEffect(focusSearch) {
                     if (focusSearch) { searchField.requestFocus(); focusSearch = false }
                 }
-                OutlinedTextField(query, { query = it }, singleLine = true,
+                OutlinedTextField(query, ::updateQuery, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         focusManager.clearFocus()
@@ -430,7 +454,7 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                     }),
                     placeholder = { Text("Channel name or number") }, shape = Tile,
                     modifier = Modifier.fillMaxWidth().focusRequester(searchField).onFocusChanged { edit(it.isFocused) },
-                    trailingIcon = if (query.isEmpty()) null else {{ TextButton(onClick = { query = "" }) { Text("Clear") } }})
+                    trailingIcon = if (query.isEmpty()) null else {{ TextButton(onClick = { updateQuery("") }) { Text("Clear") } }})
             }
             if (library.busy && directory.channels.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
             library.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
@@ -440,19 +464,22 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                 tab == "Recent" -> "Channels you play will appear here."
                 else -> "No channels found."
             }, color = Muted)
-            LazyVerticalGrid(GridCells.Adaptive(140.dp), state = grid,
+            LazyVerticalGrid(if (wide) GridCells.Adaptive(156.dp) else GridCells.Fixed(2), state = grid,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(visible, key = { it.id }) { channel ->
+                itemsIndexed(visible, key = ::cellKey,
+                    span = if (home) { index, _ -> GridItemSpan(if (index == 0) maxLineSpan else 1) } else null,
+                    contentType = { index, _ -> if (home && index == 0) "feature" else "station" }) { index, channel ->
+                    val cellId = cellKey(index, channel)
                     val requester = remember { FocusRequester() }
                     val card = Modifier.focusRequester(requester).onFocusChanged {
-                        if (it.isFocused) lastCard = channel.id
+                        if (it.isFocused) lastCard = cellId
                     }.onPreviewKeyEvent { event ->
                         val key = event.nativeKeyEvent
                         if (!wide || key.action != KeyEvent.ACTION_DOWN || key.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT)
                             return@onPreviewKeyEvent false
                         val cells = grid.layoutInfo.visibleItemsInfo
-                        val cell = cells.firstOrNull { it.key == channel.id } ?: return@onPreviewKeyEvent false
+                        val cell = cells.firstOrNull { it.key == cellId } ?: return@onPreviewKeyEvent false
                         if (cells.any { it.row == cell.row && it.column > cell.column }) return@onPreviewKeyEvent false
                         scope.launch {
                             if (rail.layoutInfo.visibleItemsInfo.none { it.key == selected.key })
@@ -462,12 +489,12 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                         }
                         true
                     }
-                    StationCard(channel, channel.id in library.favorites, card) { select(channel) }
-                    if (target?.id == channel.id) {
-                        LaunchedEffect(channel.id, pending) {
-                            snapshotFlow { grid.layoutInfo.visibleItemsInfo.any { it.key == channel.id } }.first { it }
-                            withFrameNanos { }
-                            if (target.id == channel.id) {
+                    StationCard(channel, channel.id in library.favorites, card,
+                        home && index == 0, resume?.id == channel.id, wide) { select(channel) }
+                    if (target == index) {
+                        LaunchedEffect(cellId, pending) {
+                            snapshotFlow { grid.layoutInfo.visibleItemsInfo.any { it.key == cellId } }.first { it }
+                            if (pending != null) {
                                 requester.requestFocus()
                                 pending = null
                                 restored()
@@ -478,6 +505,7 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
             }
         }
     }
+    BackHandler(!wide && drawer.isOpen) { scope.launch { drawer.close() } }
     CompositionLocalProvider(LocalLayoutDirection provides if (wide) LayoutDirection.Ltr else LayoutDirection.Rtl) {
         if (wide) Row { Box(Modifier.weight(1f)) { content() }; sidebar() }
         else ModalNavigationDrawer(drawerState = drawer, drawerContent = {
@@ -493,37 +521,77 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
 @Composable
 private fun MenuItem(section: Section, active: Boolean, requester: FocusRequester, choose: () -> Unit) {
     var focus by remember { mutableStateOf(false) }
-    Surface(onClick = choose, shape = Tile, color = if (active) Lime else Color.Transparent,
+    Surface(onClick = choose, shape = Tile, color = if (focus) Color.White else if (active) Panel else Color.Transparent,
         modifier = Modifier.fillMaxWidth().then(if (active) Modifier.focusRequester(requester) else Modifier).onFocusChanged { focus = it.isFocused }
             .border(2.dp, if (focus) Color.White else Color.Transparent, Tile)) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(section.label, color = if (active) Ink else Color.White, modifier = Modifier.weight(1f),
-                fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(section.rows.size.toString(), color = if (active) Ink else Muted, fontSize = 12.sp)
+            Text(section.label, color = if (focus) Ink else if (active) Lime else Color.White, modifier = Modifier.weight(1f),
+                fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(section.rows.size.toString(), color = if (focus) Ink else Muted, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
-private fun StationCard(c: Channel, favorite: Boolean, card: Modifier, select: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
+private fun HeaderIcon(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                       busy: Boolean = false, click: () -> Unit) {
+    var focus by remember { mutableStateOf(false) }
+    IconButton(onClick = click, modifier = Modifier.onFocusChanged { focus = it.isFocused }
+        .background(if (focus) Color.White else Color.Transparent, Tile)) {
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else Icon(icon, label, tint = if (focus) Ink else Color.White)
+    }
+}
+
+private val backdrops = listOf(0xFF203954, 0xFF452435, 0xFF184741, 0xFF353255, 0xFF483424).map { Color(it) }
+
+@Composable
+private fun StationCard(c: Channel, favorite: Boolean, card: Modifier, feature: Boolean,
+                        resume: Boolean, wide: Boolean, select: () -> Unit) {
+    var hasFocus by remember { mutableStateOf(false) }
+    val focused = hasFocus && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     var failed by remember(c.logo) { mutableStateOf(false) }
-    Surface(onClick = select, shape = Tile, color = if (focused) Color(0xFF253432) else Panel,
-        modifier = card.onFocusChanged { focused = it.isFocused }
-            .border(2.dp, if (focused) Lime else Color.Transparent, Tile)) {
-        Column(Modifier.padding(10.dp)) {
-            Box(Modifier.fillMaxWidth().height(78.dp), contentAlignment = Alignment.Center) {
+    val tint = backdrops[c.id.hashCode().mod(backdrops.size)]
+    val paint = remember(tint, feature) {
+        Brush.linearGradient(if (feature) listOf(Panel, tint) else listOf(tint, Panel))
+    }
+    Column(card.onFocusChanged { hasFocus = it.isFocused }.clickable(onClick = select)) {
+        val frame = if (feature) Modifier.height(if (wide) 182.dp else 150.dp) else Modifier.aspectRatio(1.86f)
+        Box(Modifier.fillMaxWidth().then(frame).background(paint, Tile)
+            .then(if (focused) Modifier.border(3.dp, Color.White, Tile) else Modifier)) {
+            Box(Modifier.align(if (feature) Alignment.CenterEnd else Alignment.Center)
+                .fillMaxWidth(if (feature) .44f else .88f).fillMaxHeight(.76f).padding(4.dp),
+                contentAlignment = Alignment.Center) {
                 if (failed || c.logo == null) Text(c.name.take(3), fontSize = 26.sp,
-                    fontWeight = FontWeight.Black, color = Lime)
+                    fontWeight = FontWeight.Black, color = Color.White)
                 else AsyncImage(model = c.logo, contentDescription = null, modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit, onError = { failed = true })
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(c.number.toString(), color = Muted, fontSize = 12.sp)
-                Text(c.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (favorite) Text("★", color = Lime)
+            if (feature) Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(.56f)
+                .padding(start = if (wide) 26.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(if (resume) "LAST PLAYED" else if (c.radio) "RADIO" else "LIVE TV",
+                    color = Lime, fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                Text(c.name, fontSize = if (wide) 30.sp else 21.sp, lineHeight = if (wide) 33.sp else 23.sp,
+                    color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.background(if (focused) Lime else Color.White, Tile)
+                        .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayArrow, null, tint = Ink, modifier = Modifier.size(19.dp))
+                        Text(if (c.radio) "Listen" else "Watch live", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Text("   ${c.number}", color = Muted, fontSize = 12.sp)
+                }
             }
+            if (favorite) Text("★", color = Lime, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
+        }
+        if (feature) Text("All channels", color = Color.White, fontSize = 20.sp,
+            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+        else Row(Modifier.padding(top = 5.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(c.number.toString(), color = Muted, fontSize = 12.sp)
+            Text(c.name, color = if (focused) Lime else Color.White, fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
     }
 }

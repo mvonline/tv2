@@ -68,8 +68,14 @@ fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, 
         if (!pip && !full) {
             val sound = if (alternate && second != null) second else channel
             Column(Modifier.fillMaxWidth().background(Ink).padding(12.dp)) {
-                Text("${sound.number}   ${sound.name}", color = Color.White, fontSize = 19.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (sound.radio) "RADIO" else "LIVE", color = Lime, fontSize = 12.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(sound.number.toString(), color = Muted, fontSize = 14.sp)
+                    Text(sound.name, color = Color.White, fontSize = 20.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Action("Channels", modifier = Modifier.focusRequester(first), click = back) }
