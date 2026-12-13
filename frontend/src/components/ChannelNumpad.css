@@ -1,0 +1,39 @@
+.channel-numpad {
+  position:fixed;
+  z-index:90;
+  left:50%;
+  top:50%;
+  transform:translate(-50%,-50%);
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  width:min(52vh,92vw);
+  gap:1.3vh;
+  padding:3vh;
+  border-radius:2vh;
+  background:#0d1624;
+  border:1px solid #ffffff30;
+  box-shadow:0 0 0 200vmax #000b;
+  font-size:3.3vh;
+  color:white;
+}
+.channel-numpad output {
+  grid-column:1/-1;
+  margin-bottom:1vh;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  text-align:center;
+}
+.channel-numpad[role] button {
+  justify-content:center;
+  height:9vh;
+  background:#202b3b;
+  border:0;
+  font-weight:700;
+}
+.channel-numpad[role] .pad-close {grid-column:1/-1;font-size:.8em;height:7vh}
+.channel-numpad[role] button:focus {
+  background:#b7fa58;
+  color:#0c140b;
+  outline:none;
+}

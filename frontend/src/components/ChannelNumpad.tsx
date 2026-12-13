@@ -1,3 +1,4 @@
+import "./ChannelNumpad.css"
 import { useEffect, useRef, useState } from "react"
 import { useChannels } from "@/context/ChannelsContext"
 import type { Channel } from "@/types/channel"
@@ -50,7 +51,7 @@ export function ChannelNumpad({ onClose, select }: { onClose: () => void; select
   })
 
   return (
-    <div ref={panel} role="dialog" aria-label="Channel number" className="channel-numpad">
+    <div ref={panel} aria-modal="true" role="dialog" aria-label="Channel number" className="channel-numpad">
       <output aria-live="polite">
         {digits ? digits + " · " + (selected?.name ?? selected?.slug ?? "Invalid channel") : "Channel 1–" + ordered.length}
       </output>

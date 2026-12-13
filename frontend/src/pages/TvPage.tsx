@@ -1,3 +1,4 @@
+import { useRemote } from "@/hooks/useRemote"
 import { lazy, memo, useCallback, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { ChevronLeft, ChevronRight, Heart, House, List, Pause, Play, RotateCw, Search, Volume2, VolumeX } from "lucide-react"
@@ -21,37 +22,6 @@ const rows = 7
 const nameOf = (c: Channel) => c.name ?? c.slug
 const isRadio = (c: Channel) => c.media_type === "radio" || ["audio", "mp3", "aac"].includes(c.stream_type ?? "")
 const wrap = (index: number, length: number) => length ? (index + length) % length : 0
-const keyCodes: Record<number, string> = {
-  13: "Enter", 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown",
-  403: "ColorF0Red", 404: "ColorF1Green", 427: "ChannelUp", 428: "ChannelDown",
-  461: "Escape", 10009: "Escape", 415: "MediaPlay", 19: "MediaPause", 10252: "MediaPlayPause",
-}
-
-function useRemote(enabled: boolean, handle: (key: string, event: KeyboardEvent) => boolean) {
-  const latest = useRef(handle)
-  useLayoutEffect(() => { latest.current = handle })
-  useEffect(() => {
-    if (!enabled) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.altKey || event.metaKey || event.ctrlKey) return
-      // Leave text editing (including Backspace and IME composition) to the keyboard.
-      if (event.isComposing || (event.target instanceof HTMLInputElement && event.key === "Backspace")) return
-      let key = keyCodes[event.keyCode] ?? event.key
-      if (event.keyCode >= 96 && event.keyCode <= 105) key = String(event.keyCode - 96)
-      if (event.keyCode >= 48 && event.keyCode <= 57) key = String(event.keyCode - 48)
-      if (["GoBack", "BrowserBack", "Backspace", "Back"].includes(key)) key = "Escape"
-      if (key === "Select" || key === "OK") key = "Enter"
-      if (event.target instanceof HTMLInputElement && !["ArrowDown", "Enter", "Escape"].includes(key)) return
-      if (latest.current(key, event)) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
-    }
-    window.addEventListener("keydown", onKey, true)
-    return () => window.removeEventListener("keydown", onKey, true)
-  }, [enabled])
-}
-
 const StationLogo = memo(function StationLogo({ channel }: { channel: Channel }) {
   const src = channelLogoUrl(channel.logo)
   return <span className="tv-logo">{src ? <img src={src} alt="" decoding="async" /> : "TV"}</span>
@@ -134,7 +104,7 @@ function Guide({ active, select, close, keypad, padOpen, typing, startSearch }: 
       if (query) { setQuery(""); setCursor(0) }
       else if (active) close()
       else if (group) { setGroup(0); setCursor(0) }
-      else return false
+      else close()
     } else if (key === "ArrowDown" || key === "ArrowUp") {
       if (key === "ArrowUp" && !pos) search.current?.focus()
       else setCursor(wrap(pos + (key === "ArrowDown" ? 1 : -1), results.length))
@@ -153,7 +123,7 @@ function Guide({ active, select, close, keypad, padOpen, typing, startSearch }: 
     <aside className="tv-guide" aria-label="Channel guide">
       <header><strong className="tv-brand">TV<span>2</span></strong>
         <button onClick={keypad} aria-label="Channel number pad">123</button>
-        {active && <button onClick={close}>Back</button>}
+        <button onClick={close}>{active ? "Back" : "Home"}</button>
       </header>
       <label className="tv-find"><Search aria-hidden /><input ref={search} type="search" placeholder="Search channels"
         aria-label="Search channels" value={query} onChange={e => { setQuery(e.target.value); setCursor(0) }} /></label>
@@ -330,7 +300,7 @@ export default function TvPage() {
       }}>
       <Media channel={active} key={active.page_url + retry} />
     </div>}
-    {guide && <Guide active={active} select={select} close={() => setView("watch")}
+    {guide && <Guide active={active} select={select} close={() => active ? setView("watch") : navigate("/")}
       keypad={openPad} padOpen={pad} typing={Boolean(digits)} startSearch={view === "search"} />}
     {active && !guide && !pad && (intro || view === "actions" || paused || muted) &&
       <section className="tv-hud">

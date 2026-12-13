@@ -17,6 +17,8 @@ def station(number):
         "logo": f"logo/station-{number}.svg",
         "stream_type": "hls",
         "media_type": "tv",
+        "category_path": "/farsi-film-tv",
+        "ai_category": "sport" if number % 2 else None,
         "requires_proxy": True,
     }
 
@@ -48,7 +50,7 @@ def run(browser):
             route.continue_()
 
     page.route("**/*", respond)
-    page.goto("http://localhost:8080/", wait_until="domcontentloaded")
+    page.goto("http://localhost:8080/guide", wait_until="domcontentloaded")
     rows = page.locator(".tv-row")
     expect(rows).to_have_count(7)
     expect(rows.first).to_be_focused()
@@ -92,6 +94,72 @@ def run(browser):
     expect(rows).to_have_count(0)
     assert page.url.endswith("station-17")
     assert views == ["station-12", "station-17"], views
+    assert not errors, errors
+    page.goto("http://localhost:8080/")
+    expect(page.locator(".d-genres a")).to_have_count(2)
+    expect(page.locator(".d-actions a")).to_be_focused()
+    press("ArrowDown")
+    press("ArrowRight")
+    movies = page.locator('[data-section="movie"]')
+    expect(movies).to_be_focused()
+    expect(movies).to_contain_text("158 channels")
+    press("Enter")
+    expect(page.locator(".d-grid a").first).to_contain_text("Station 002")
+    assert page.locator(".d-grid a").count() < 158
+    press("Escape")
+    expect(movies).to_be_focused()
+    expect(page.locator(".d-collection h2")).to_have_text(["Favorites", "Recently watched", "All channels"])
+    favorites = page.get_by_role("region", name="Favorites")
+    recent = page.get_by_role("region", name="Recently watched")
+    catalog = page.get_by_role("region", name="All channels")
+    expect(favorites).to_contain_text("Use the heart")
+    expect(recent.locator("a").first).to_contain_text("Station 017")
+    page.locator(".d-actions button").click()
+    expect(favorites.locator("a")).to_contain_text("Station 001")
+    page.locator(".d-genres a").first.focus()
+    press("ArrowDown")
+    expect(favorites.locator("a")).to_be_focused()
+    press("ArrowDown")
+    expect(recent.locator("a").first).to_be_focused()
+    press("ArrowDown")
+    expect(catalog.locator("a").first).to_be_focused()
+    assert catalog.locator("a").count() < len(channels)
+    catalog.get_by_role("button").scroll_into_view_if_needed()
+    expect(catalog.locator("a").nth(24)).to_be_attached()
+    pad_button = page.get_by_role("button", name="Channel number pad")
+    pad_button.click()
+    pad = page.get_by_role("dialog")
+    expect(pad).to_have_css("display", "grid")
+    expect(pad).to_have_css("position", "fixed")
+    press("ArrowRight")
+    expect(pad.get_by_role("button", name="Digit 2")).to_have_css("background-color", "rgb(183, 250, 88)")
+    press("Enter")
+    expect(pad.locator("output")).to_contain_text("Station 002")
+    press("Escape")
+    expect(pad_button).to_be_focused()
+    expect(favorites.locator(".station-number")).to_have_text("CH 1")
+    expect(recent.locator(".station-number").first).to_have_text("CH 17")
+    expect(catalog.locator(".station-number").nth(16)).to_have_text("CH 17")
+    assert catalog.locator(".d-art img").first.evaluate("""img =>
+        img.clientWidth === img.parentElement.clientWidth &&
+        img.clientHeight === img.parentElement.clientHeight &&
+        img.clientWidth === img.closest("a").clientWidth
+    """)
+    page.get_by_text("Multi View", exact=True).click()
+    expect(page.locator(".mv-add").first).to_be_focused()
+    press("Enter")
+    expect(page.locator(".mv-results .station-number")).to_have_count(16)
+    page.get_by_role("searchbox").fill("17")
+    result = page.locator(".mv-results button").first
+    expect(result).to_contain_text("CH 17")
+    result.click()
+    expect(page.locator(".mv-tools")).to_contain_text("CH 17")
+    page.get_by_role("button", name="Expand", exact=True).click()
+    expect(page.locator(".mv-expanded")).to_have_count(1)
+    press("Escape")
+    expect(page.locator(".mv-expanded")).to_have_count(0)
+    page.get_by_role("button", name="Remove", exact=True).click()
+    expect(page.locator(".mv-add")).to_have_count(4)
     assert not errors, errors
     page.close()
 

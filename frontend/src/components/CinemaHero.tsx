@@ -1,3 +1,4 @@
+import { ChannelNumber } from "@/components/ChannelNumber"
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Play } from "lucide-react"
@@ -66,6 +67,7 @@ export function CinemaHero({ channels }: Props) {
           {ch.ai_category && (
             <span className="cinema-hero__badge">{ch.ai_category}</span>
           )}
+          <ChannelNumber channel={ch}/>
           <h2 className="cinema-hero__name">{ch.name ?? ch.slug}</h2>
           <Link className="cinema-hero__cta" to={watchUrlForChannel(ch)}>
             <Play size={15} aria-hidden fill="currentColor" />

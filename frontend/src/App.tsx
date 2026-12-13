@@ -7,6 +7,7 @@ import { RecentlyWatchedProvider } from "@/context/RecentlyWatchedContext"
 import { UiStyleProvider } from "@/context/UiStyleContext"
 import { television } from "@/lib/television"
 
+const Discover = lazy(() => import("@/pages/Discover"))
 const HomePage = lazy(() => import("@/pages/HomePage").then(m => ({ default: m.HomePage })))
 const TvPage = lazy(() => import("@/pages/TvPage"))
 
@@ -94,7 +95,8 @@ export default function App() {
               <div className="app-root">
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>
-                    <Route path="/" element={television ? <TvPage /> : <HomePage />} />
+                    <Route path="/" element={<Discover />} />
+                    <Route path="/guide" element={television ? <TvPage /> : <HomePage />} />
                     <Route path="/watch/:channelKey" element={television ? <TvPage /> : <WatchPage />} />
                     <Route path="/multiview" element={<MultiViewPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />

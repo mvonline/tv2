@@ -21,6 +21,7 @@ type Status = "loading" | "ready" | "error"
 type ChannelsContextValue = {
   channels: Channel[]
   ordered: Channel[]
+  numbers: ReadonlyMap<string, number>
   status: Status
   error: string | null
   reload: () => void
@@ -89,6 +90,7 @@ export function ChannelsProvider({ children }: { children: ReactNode }) {
     () => ({
       channels,
       ordered,
+      numbers: new Map(ordered.map((channel, i) => [channel.page_url, i + 1] as const)),
       status,
       error,
       reload: fetchData,

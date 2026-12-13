@@ -62,6 +62,19 @@ function mergeInactiveIntoOther(
   map.set("other", other)
 }
 
+// A fresh scrape may be served before the optional AI labeling step.
+function sourceCategory(channel: Channel): string {
+  const path = (channel.category_path ?? "").toLowerCase()
+  if (channel.media_type === "radio" || path.includes("radio")) return "radio"
+  if (/sport|varzesh|varzish|football/i.test(channel.slug)) return "sport"
+  if (/documentary|national-geographic/i.test(channel.slug)) return "documentary"
+  if (/news|politics/.test(path)) return "news"
+  if (path.includes("film")) return "movie"
+  if (path.includes("religio")) return "religious"
+  if (path.includes("scientific")) return "documentary"
+  return ["music", "kids", "series", "education", "entertainment"].find(key => path.includes(key)) ?? "other"
+}
+
 /**
  * Group by `ai_category` (with optional overrides from channel-config).
  * If `dbCategories` is set (from API), section order and inactive handling follow the DB;
@@ -77,7 +90,7 @@ export function groupChannelsByAiCategory(
 
   const map = new Map<string, Channel[]>()
   for (const c of channels) {
-    const base = (c.ai_category || "other").trim().toLowerCase() || "other"
+    const base = c.ai_category?.trim().toLowerCase() || sourceCategory(c)
     const key = (overrides[c.slug] ?? base).toLowerCase()
     const list = map.get(key) ?? []
     list.push(c)

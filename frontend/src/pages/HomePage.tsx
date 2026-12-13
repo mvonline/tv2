@@ -208,7 +208,7 @@ export function HomePage() {
     <div className="page home home-guide">
       <header className="home-command">
         <div className="home-command__brand">
-          <span className="home-command__mark">TV2</span>
+          <Link to="/" aria-label="Home" className="home-command__mark">TV2</Link>
           <div>
             <h1 className="home-title">Live TV &amp; radio</h1>
           </div>

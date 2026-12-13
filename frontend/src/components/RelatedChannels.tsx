@@ -1,3 +1,4 @@
+import { ChannelNumber } from "@/components/ChannelNumber"
 import { useMemo, useRef, useCallback } from "react"
 import { isMobileViewport } from "@/lib/mobileLayout"
 import { Link } from "react-router-dom"
@@ -160,6 +161,7 @@ export function RelatedChannels({ channels, current, open, onClose }: Props) {
                       <span className="related-dock__ph">TV</span>
                     )}
                   </span>
+                  <ChannelNumber channel={ch}/>
                   <span className="related-dock__label">
                     {ch.name ?? ch.slug}
                   </span>
