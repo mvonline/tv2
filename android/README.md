@@ -4,7 +4,7 @@ The Kotlin client uses Jetpack Compose and Media3 ExoPlayer. It runs on Android 
 
 ## Download the preview
 
-[Download TV2 0.0.4DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.4DEV/TV2-0.0.4DEV.apk) (13 MB). Version code 5 lets you install this preview over the previous GitHub preview.
+[Download TV2 0.0.5DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.5DEV/TV2-0.0.5DEV.apk) (13 MB). Version code 6 lets you install this preview over the previous GitHub preview.
 
 <img src="screenshots/TV2-TV.png" width="62%" alt="TV home with the Last viewed row and a right-hand category menu"> <img src="screenshots/TV2-menu-phone.png" width="26%" alt="Translucent category menu on mobile">
 
@@ -30,6 +30,12 @@ The debug APK is for local installation. Use a private release signing key for d
 In 0.0.4DEV, choose the list icon during playback, press Guide or Menu, or press Right when controls are hidden. The translucent sidebar opens over the video and focuses the current station. Up and Down move through playable stations in the current category. OK tunes the highlighted station. Back, Left or a tap outside the panel dismisses it without stopping playback.
 
 CH+/CH− and Page Up/Page Down change stations. Enter, Numpad Enter, gamepad A and Select work like OK outside text fields. Open Settings → Remote test to see which key codes reach TV2. Press Back to exit. If a TV remote works in the television’s built-in apps, also try the Android box home screen. Check HDMI-CEC on both devices if the box receives no navigation commands.
+
+### Remote compatibility in 0.0.5DEV
+
+Auto completes directional and OK presses for HDMI input. If your box reports the TV remote as another input type, try **Settings → Remote compatibility → On**. This applies the same handling to both remotes. Return to Auto for standard box remote behavior.
+
+In **Settings → Remote test**, tap Right five times. Down and Up count the original events before compatibility processing. If Down increases but Up stalls, the releases are missing. If both stop, check whether keys are reaching the Android box. The counters reset when you reopen the test.
 
 ## Browsing and sync
 

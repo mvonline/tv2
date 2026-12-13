@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.KeyEvent
+import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -87,7 +88,10 @@ class MainActivity : ComponentActivity() {
     private var testKey by mutableStateOf<String?>(null)
     private var controlsHidden by mutableStateOf(false)
     private var interaction by mutableLongStateOf(0L)
-    private var wakingKey: Int? = null
+    private val remoteKeys = RemoteKeys()
+    private var keyDowns = 0
+    private var keyUps = 0
+    private var compatibility by mutableStateOf(false)
     private var wakingTouch = false
     private var pip by mutableStateOf(false)
     private var second by mutableStateOf<Channel?>(null)
@@ -96,6 +100,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        compatibility = getPreferences(MODE_PRIVATE).getBoolean("remoteCompatibility", false)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         lifecycleScope.launch {
@@ -123,12 +128,19 @@ class MainActivity : ComponentActivity() {
                             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
                                 Text("Remote test", fontSize = 24.sp, color = Color.White)
                                 Text(testKey.orEmpty(), color = Lime, fontSize = 18.sp)
-                                Text("Press a remote button. Back exits. Keys handled by the TV or Android may not reach the app.",
+                                Text("Press the same button several times. Back exits. Only keys delivered to TV2 appear here.",
                                     color = Muted)
                                 Action("Close") { testKey = null }
                             }
                         }
-                        settings -> ServerSettings(library, { testKey = "Waiting for a key…" }) { settings = false }
+                        settings -> ServerSettings(library, {
+                            keyDowns = 0
+                            keyUps = 0
+                            testKey = "Waiting for a key…"
+                        }, compatibility, {
+                            compatibility = !compatibility
+                            getPreferences(MODE_PRIVATE).edit().putBoolean("remoteCompatibility", compatibility).apply()
+                        }) { settings = false }
                         current != null && !adding -> {
                             BackHandler {
                                 when {
@@ -277,10 +289,22 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(event)
     }
 
-    override fun dispatchKeyEvent(raw: KeyEvent): Boolean {
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) remoteKeys.clear()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val raw = event
+        val hdmi = raw.isFromSource(InputDevice.SOURCE_HDMI)
         if (testKey != null && raw.keyCode != KeyEvent.KEYCODE_BACK && raw.keyCode != KeyEvent.KEYCODE_BUTTON_B) {
-            if (raw.action == KeyEvent.ACTION_DOWN)
-                testKey = "${KeyEvent.keyCodeToString(raw.keyCode)}  (${raw.keyCode})"
+            when (raw.action) {
+                KeyEvent.ACTION_DOWN -> keyDowns++
+                KeyEvent.ACTION_UP -> keyUps++
+            }
+            val source = if (hdmi) "HDMI" else "0x${raw.source.toString(16)}"
+            testKey = "${KeyEvent.keyCodeToString(raw.keyCode)}  (${raw.keyCode})\n" +
+                "Down $keyDowns   Up $keyUps   Repeat ${raw.repeatCount}\nDevice ${raw.deviceId}   Source $source"
             return true
         }
         // Normalize both halves of a remote press. Leave text input and media keys to Android.
@@ -291,17 +315,30 @@ class MainActivity : ComponentActivity() {
                 if (!editing && !settings) KeyEvent.KEYCODE_DPAD_CENTER else raw.keyCode
             else -> raw.keyCode
         }
-        val event = if (code == raw.keyCode) raw else KeyEvent(raw.downTime, raw.eventTime,
-            raw.action, code, raw.repeatCount, raw.metaState, raw.deviceId, raw.scanCode, raw.flags, raw.source)
-        if (code == wakingKey) {
-            if (event.action == KeyEvent.ACTION_UP) wakingKey = null
-            return true
-        }
+        // A CEC bridge can omit releases. Deliver a complete D-pad stroke on the
+        // down event, swallowing its hardware release to avoid a second activation.
+        val stroke = (hdmi || compatibility) && !editing &&
+            code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER
+        if (stroke && (raw.action == KeyEvent.ACTION_UP ||
+                (code == KeyEvent.KEYCODE_DPAD_CENTER && raw.repeatCount > 0))) return true
+        val mapped = if (code == raw.keyCode && !stroke) raw else KeyEvent(raw.downTime, raw.eventTime,
+            raw.action, code, raw.repeatCount, raw.metaState, raw.deviceId, raw.scanCode, raw.flags,
+            if (stroke) InputDevice.SOURCE_DPAD else raw.source)
+        if (!stroke || raw.action != KeyEvent.ACTION_DOWN) return dispatchRemote(mapped)
+        dispatchRemote(mapped)
+        dispatchRemote(KeyEvent.changeAction(mapped, KeyEvent.ACTION_UP))
+        return true
+    }
+
+    private fun dispatchRemote(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (remoteKeys.isContinuation(event.deviceId, code, event.downTime,
+                event.action == KeyEvent.ACTION_UP, event.repeatCount)) return true
         if (active != null && !adding && !pip && !settings && event.action == KeyEvent.ACTION_DOWN &&
             (code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_MENU ||
                 (controlsHidden && code == KeyEvent.KEYCODE_DPAD_RIGHT) ||
                 (channelList && code == KeyEvent.KEYCODE_DPAD_LEFT))) {
-            wakingKey = code
+            remoteKeys.consumePress(event.deviceId, code, event.downTime)
             toggleChannels()
             return true
         }
@@ -312,7 +349,7 @@ class MainActivity : ComponentActivity() {
             if (hidden && (code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
                     code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER ||
                     code == KeyEvent.KEYCODE_SPACE)) {
-                wakingKey = code
+                remoteKeys.consumePress(event.deviceId, code, event.downTime)
                 return true
             }
         }
@@ -371,7 +408,7 @@ fun Action(label: String, selected: Boolean = false, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun ServerSettings(library: Library, testRemote: () -> Unit, exit: () -> Unit) {
+private fun ServerSettings(library: Library, testRemote: () -> Unit, compatibility: Boolean, toggleCompatibility: () -> Unit, exit: () -> Unit) {
     var address by rememberSaveable { mutableStateOf(library.server) }
     BackHandler { if (!library.busy) { library.error = null; exit() } }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(20.dp),
@@ -392,6 +429,8 @@ private fun ServerSettings(library: Library, testRemote: () -> Unit, exit: () ->
                 Action("Default") { address = DEFAULT_SERVER; library.error = null }
             }
             Action("Remote test", click = testRemote)
+            Action("Remote compatibility · " + if (compatibility) "On" else "Auto",
+                selected = compatibility, click = toggleCompatibility)
             Action("Cancel") { library.error = null; exit() }
         }
     }

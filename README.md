@@ -1,8 +1,10 @@
 # TV2 — channel guide, scraper & stack
 
-**[Download TV2 for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.4DEV/TV2-0.0.4DEV.apk)**
+**[Download TV2 for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.5DEV/TV2-0.0.5DEV.apk)**
 
-Android 7.0+ · 0.0.4DEV preview · 13 MB · [Setup and server settings](android/README.md)
+Android 7.0+ · 0.0.5DEV preview · 13 MB · [Setup and server settings](android/README.md)
+
+If your TV remote stops responding, try **Settings → Remote compatibility → On**. [Remote troubleshooting](android/README.md#remote-compatibility-in-005dev) explains how to check for missing button releases.
 
 Open the [channel sidebar](android/screenshots/TV2-sidebar.png) during playback with the list icon, Guide or Menu. When controls are hidden, press Right. Use [Settings → Remote test](android/README.md#player-channel-list-and-remotes) to check which buttons reach the app.
 
