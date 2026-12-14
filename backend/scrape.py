@@ -155,6 +155,22 @@ def resolve_category_seeds(categories: list[str] | None) -> list[str]:
     return seeds
 
 
+# These pages sometimes advertise temporary GLWiZ sessions. Keep unsigned
+# masters in the catalog so the proxy can obtain fresh playback credentials.
+PINNED_HLS = {
+    BASE_URL + "/irib-live-tv/irib3-live": "https://gg.hls2.xyz/live2/tv33/playlist.m3u8",
+    BASE_URL + "/irib-live-tv/irib-varzesh-live-tv": "https://gg.hls2.xyz/live2/irib-varzesh/playlist.m3u8",
+}
+
+
+def pin_hls_streams(channels: list[dict]) -> None:
+    for channel in channels:
+        url = PINNED_HLS.get(channel["page_url"].rstrip("/"))
+        if url:
+            channel.update(stream_url=url, stream_host=urlparse(url).hostname,
+                           stream_type="hls", requires_proxy=True, raw_iframe_src=None)
+
+
 def run(
     *,
     delay_s: float,
@@ -217,6 +233,8 @@ def run(
         merge_iptv(channels, previous)
         merge_epg(channels, previous)
 
+    # Apply last, including entries restored after a page fetch failed.
+    pin_hls_streams(channels)
     payload = {
         "source": BASE_URL,
         "count": len(channels),

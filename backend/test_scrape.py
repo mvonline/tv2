@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from extract_stream import extract_channel_page
-from scrape import BASE_URL, run
+from scrape import BASE_URL, pin_hls_streams, run
 from validate_channels import validate_channels
 
 
@@ -13,6 +13,21 @@ class ScraperTests(unittest.TestCase):
     path = "/farsi-entertainment-tv/persiana-sports"
     page = BASE_URL + path
     url = "https://gg.hls2.xyz/live/IR%20-%20Persiana%20Sports/playlist.m3u8"
+
+    def test_irib_hls_overrides_glwiz_and_iframe(self):
+        other = dict(page_url=self.page, stream_url=self.url)
+        channels = [dict(page_url=BASE_URL + "/irib-live-tv/" + slug,
+                         stream_url="https://example.glwiz.com/live.m3u8?session=temp",
+                         raw_iframe_src="https://example.glwiz.com/", requires_proxy=False)
+                    for slug in ("irib3-live", "irib-varzesh-live-tv")]
+        pin_hls_streams([*channels, other])
+        for item, path in zip(channels, ("tv33", "irib-varzesh")):
+            self.assertEqual(item["stream_url"], f"https://gg.hls2.xyz/live2/{path}/playlist.m3u8")
+            self.assertEqual(item["stream_host"], "gg.hls2.xyz")
+            self.assertEqual(item["stream_type"], "hls")
+            self.assertTrue(item["requires_proxy"])
+            self.assertIsNone(item["raw_iframe_src"])
+        self.assertEqual(other, dict(page_url=self.page, stream_url=self.url))
 
     def test_player_quotes_query_and_other_playlists(self):
         for quote in ('"', "'", "`"):

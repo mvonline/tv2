@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: scrape-channels
@@ -62,6 +63,8 @@ jobs:
         run: python backend/validate_channels.py backend/data/channels.json
 
       - name: Commit and push if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -72,5 +75,6 @@ jobs:
           else
             git commit -m "chore: update channels, logos and sitemap"
             git push
-            echo "Pushed; the Pages deploy runs on backend/data/channels.json and regenerates sitemap.xml."
+            # Pushes with GITHUB_TOKEN do not trigger the Pages push workflow.
+            gh workflow run deploy-github-pages.yml --ref main
           fi
