@@ -37,6 +37,13 @@ fun normalized(text: String) = text.lowercase().mapNotNull { c ->
 
 private fun JSONObject.text(key: String) = if (isNull(key)) "" else optString(key).trim()
 
+// Older cached catalogs may still contain temporary GLWiZ URLs. Unsigned
+// masters let NativeStreams request a fresh session whenever playback starts.
+private val pinnedHls = mapOf(
+    "https://www.aparatchii.com/irib-live-tv/irib3-live" to "https://gg.hls2.xyz/live2/tv33/playlist.m3u8",
+    "https://www.aparatchii.com/irib-live-tv/irib-varzesh-live-tv" to "https://gg.hls2.xyz/live2/irib-varzesh/playlist.m3u8"
+)
+
 fun parseChannels(server: String, body: String, rules: JSONObject = JSONObject(), overrides: JSONObject? = null,
                   localLogo: (String) -> String? = { it }): List<Channel> {
     val rows = JSONObject(body).getJSONArray("channels")
@@ -48,12 +55,13 @@ fun parseChannels(server: String, body: String, rules: JSONObject = JSONObject()
             val id = row.text("page_url").ifBlank { row.text("slug") }
             if (id.isEmpty()) continue
             val name = row.text("name").ifBlank { row.text("slug") }
-            val kind = row.text("stream_type")
+            val master = pinnedHls[id.trimEnd('/')]
+            val kind = if (master != null) "hls" else row.text("stream_type")
             val radio = row.text("media_type") == "radio" || kind == "mp3"
             val logo = row.text("logo").takeIf { it.isNotBlank() }?.let {
                 if (it.startsWith("https://") || it.startsWith("http://")) it else "$assets/${it.trimStart('/')}"
             }
-            val url = row.text("stream_url").takeIf { it.isNotEmpty() }?.let {
+            val url = master ?: row.text("stream_url").takeIf { it.isNotEmpty() }?.let {
                 // requires_proxy only describes the web player. Native streams use the provider URL.
                 if (it.startsWith("https://") || it.startsWith("http://")) it else "$server/${it.trimStart('/')}"
             }

@@ -34,6 +34,12 @@ type ChannelsContextValue = {
 
 const ChannelsContext = createContext<ChannelsContextValue | null>(null)
 
+// The catalog and player may be cached independently during a deployment.
+const pinnedHls = new Map([
+  ["https://www.aparatchii.com/irib-live-tv/irib3-live", "https://gg.hls2.xyz/live2/tv33/playlist.m3u8"],
+  ["https://www.aparatchii.com/irib-live-tv/irib-varzesh-live-tv", "https://gg.hls2.xyz/live2/irib-varzesh/playlist.m3u8"],
+])
+
 async function loadChannels(): Promise<Channel[]> {
   const res = await fetch(publicUrl("data/channels.json"), { cache: "no-cache" })
   if (!res.ok) throw new Error(`Failed to load channels (${res.status})`)
@@ -44,7 +50,18 @@ async function loadChannels(): Promise<Channel[]> {
     )
   }
   const data = (await res.json()) as ChannelsPayload
-  return data.channels ?? []
+  return (data.channels ?? []).map(channel => {
+    const master = pinnedHls.get(channel.page_url?.replace(/\/$/, ""))
+    if (!master) return channel
+    return {
+      ...channel,
+      stream_url: master,
+      stream_host: "gg.hls2.xyz",
+      stream_type: "hls",
+      requires_proxy: true,
+      raw_iframe_src: null,
+    }
+  })
 }
 
 export function ChannelsProvider({ children }: { children: ReactNode }) {

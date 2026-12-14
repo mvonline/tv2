@@ -12,6 +12,19 @@ class CatalogTest {
         {"slug":"beta","name":"Beta","stream_type":"hls","stream_url":"/live/b.m3u8"}
     ]}"""
 
+    @Test fun cachedGlwizSessionsUseRenewableIribMasters() {
+        for ((slug, path) in listOf("irib3-live" to "tv33", "irib-varzesh-live-tv" to "irib-varzesh")) {
+            val page = "https://www.aparatchii.com/irib-live-tv/$slug"
+            val stale = """{"channels":[{"page_url":"$page","slug":"$slug","stream_type":"iframe",
+                "stream_url":"https://example.glwiz.com/live.m3u8?session=expired"}]}"""
+            val channel = parseChannels(DEFAULT_SERVER, stale).single()
+            assertEquals(page, channel.id)
+            assertEquals("hls", channel.kind)
+            assertEquals("https://gg.hls2.xyz/live2/$path/playlist.m3u8", channel.url)
+            assertTrue(channel.playable)
+        }
+    }
+
     @Test fun productionRouting() {
         assertEquals("https://tv2.vafa.one", DEFAULT_SERVER)
         val rows = parseChannels(DEFAULT_SERVER, catalog)
