@@ -161,7 +161,7 @@ function Guide({ active, select, close, keypad, padOpen, typing, startSearch }: 
 }
 
 export default function TvPage() {
-  const { channelKey } = useParams()
+  const { "*": channelKey } = useParams()
   const { ordered, status, reload } = useChannels()
   const { recordVisit } = useRecentlyWatched()
   const { isFavorite, toggleFavorite } = useFavorites()

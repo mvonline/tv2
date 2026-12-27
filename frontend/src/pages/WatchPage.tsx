@@ -129,7 +129,7 @@ function readAmbilightSettings(): AmbilightSettings {
 export function WatchPage() {
   const mobile = useMobileViewport()
   const portrait = useMobileViewport("(max-width: 768px) and (orientation: portrait)")
-  const { channelKey } = useParams<{ channelKey: string }>()
+  const { "*": channelKey } = useParams()
   const navigate = useNavigate()
   const { ordered, status } = useChannels()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
@@ -519,7 +519,7 @@ export function WatchPage() {
                   Home
                 </Link>
                 <Link
-                  to="/multiview"
+                  to="/multiview/"
                   className="watch-bar__pill"
                   title="Multi-view (grid)"
                 >

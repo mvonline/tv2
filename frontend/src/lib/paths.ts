@@ -10,8 +10,12 @@ export function channelPathFromPageUrl(pageUrl: string): string {
 }
 
 export function watchUrlForChannel(c: Channel): string {
-  const p = channelPathFromPageUrl(c.page_url).replace(/^\//, "")
-  return `/watch/${encodeURIComponent(p)}`
+  const segments = channelPathFromPageUrl(c.page_url)
+    .replace(/^\//, "")
+    .split("/")
+    .filter(Boolean)
+    .map((s) => encodeURIComponent(s))
+  return `/watch/${segments.join("/")}/`
 }
 
 export function channelFromRouteKey(
@@ -25,6 +29,8 @@ export function channelFromRouteKey(
   } catch {
     path = key
   }
-  const full = path.startsWith("/") ? path : `/${path}`
+  const normalized = path.replace(/^\/+|\/+$/g, "")
+  if (!normalized) return undefined
+  const full = `/${normalized}`
   return channels.find((c) => channelPathFromPageUrl(c.page_url) === full)
 }

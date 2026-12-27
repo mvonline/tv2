@@ -97,7 +97,7 @@ export default function App() {
                   <Routes>
                     <Route path="/" element={<Discover />} />
                     <Route path="/guide" element={television ? <TvPage /> : <HomePage />} />
-                    <Route path="/watch/:channelKey" element={television ? <TvPage /> : <WatchPage />} />
+                    <Route path="/watch/*" element={television ? <TvPage /> : <WatchPage />} />
                     <Route path="/multiview" element={<MultiViewPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>

@@ -16,13 +16,14 @@
  *
  * Env:
  *   SITE_URL   Absolute origin (+ optional sub-path) the site is served from,
- *              e.g. https://user.github.io/tv2/. Optional; see resolveSite().
+ *              e.g. https://user.github.io/tv2/. Optional; see site-routes.mjs.
  *   VITE_BASE  Base path the app is served under. Optional; derived from the
  *              repository name on GitHub Actions.
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs"
 import { dirname, join, resolve } from "path"
 import { fileURLToPath } from "url"
+import { loadSiteRoutes, resolveSiteConfig } from "./site-routes.mjs"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const frontend = join(__dirname, "..")
@@ -41,63 +42,7 @@ if (!existsSync(channelsJson)) {
 }
 mkdirSync(outDir, { recursive: true })
 
-/** Repo name / owner, available in every GitHub Actions run. */
-const [ghOwner = "", ghRepo = ""] = (process.env.GITHUB_REPOSITORY || "").split("/")
-const isUserSite = ghRepo.toLowerCase().endsWith(".github.io")
-
-const cnamePath = join(frontend, "public", "CNAME")
-const customDomain = existsSync(cnamePath)
-  ? readFileSync(cnamePath, "utf-8").trim()
-  : ""
-
-/**
- * Base path, matching the deploy workflow: a custom domain and a user/org site
- * serve from the root, a project site from /<repo>/. The CNAME check must come
- * first — the scrape workflow runs this without VITE_BASE, and deriving /<repo>/
- * there would emit https://custom.domain/<repo>/... URLs.
- */
-function resolveBase() {
-  const explicit = (process.env.VITE_BASE || "").trim()
-  if (explicit) return explicit.endsWith("/") ? explicit : `${explicit}/`
-  if (customDomain) return "/"
-  if (ghRepo && !isUserSite) return `/${ghRepo}/`
-  return "/"
-}
-
-const basePath = resolveBase()
-
-/**
- * Site root, in precedence order:
- *   1. SITE_URL (a repository variable lets you pin a custom domain)
- *   2. public/CNAME, if a custom domain is configured
- *   3. the GitHub Pages hostname derived from GITHUB_REPOSITORY
- *   4. "" — root-relative output, for a local run outside CI
- */
-function resolveSite() {
-  const explicit = (process.env.SITE_URL || "").trim()
-  if (explicit) return withBase(explicit)
-
-  if (customDomain) return withBase(customDomain)
-
-  if (ghOwner && ghRepo) {
-    // Pages hostnames are lowercase regardless of how the owner is spelled.
-    const host = isUserSite ? ghRepo.toLowerCase() : `${ghOwner.toLowerCase()}.github.io`
-    return withBase(`https://${host}`)
-  }
-  return ""
-}
-
-/** Origin + base path, with exactly one trailing slash. */
-function withBase(raw) {
-  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-  const u = new URL(withScheme)
-  // A URL that already carries the base path must not get it twice.
-  const path = u.pathname.endsWith("/") ? u.pathname : `${u.pathname}/`
-  const merged = path === "/" ? basePath : path
-  return `${u.origin}${merged}`
-}
-
-const root = resolveSite()
+const { basePath, root, loc } = resolveSiteConfig(frontend)
 if (!root) {
   // Search Console rejects every entry of a relative sitemap ("Invalid URL"), and
   // a warning here already shipped one. In CI that is a build failure; locally it
@@ -112,26 +57,6 @@ if (!root) {
   console.warn(`${message} Emitting root-relative URLs for local inspection only.`)
 }
 
-/** Absolute (or root-relative) URL for an in-app route like "watch/foo". */
-function loc(route) {
-  const clean = route.replace(/^\//, "")
-  return root ? `${root}${clean}` : `${basePath}${clean}`
-}
-
-function channelPathFromPageUrl(pageUrl) {
-  try {
-    return new URL(pageUrl).pathname.replace(/\/$/, "") || "/"
-  } catch {
-    return "/"
-  }
-}
-
-/** Must match watchUrlForChannel in src/lib/paths.ts. */
-function watchRoute(channel) {
-  const p = channelPathFromPageUrl(channel.page_url).replace(/^\//, "")
-  return `watch/${encodeURIComponent(p)}`
-}
-
 function xmlEscape(s) {
   return s
     .replace(/&/g, "&amp;")
@@ -141,37 +66,13 @@ function xmlEscape(s) {
     .replace(/'/g, "&apos;")
 }
 
-const parsed = JSON.parse(readFileSync(channelsJson, "utf-8"))
-const channels = Array.isArray(parsed) ? parsed : (parsed.channels ?? [])
-
-// Channels without a stream are dead ends for a visitor arriving from search.
-const playable = channels.filter(
-  (c) => c && c.page_url && (c.stream_url || c.raw_iframe_src),
-)
+const { routes, skippedChannels } = loadSiteRoutes(channelsJson)
 
 // Date only: a full timestamp would rewrite every <lastmod> on each scrape and
 // make the committed sitemap churn even when no channel changed.
 const lastmod = new Date().toISOString().slice(0, 10)
 
-const entries = [
-  { route: "", changefreq: "daily", priority: "1.0" },
-  { route: "multiview", changefreq: "weekly", priority: "0.5" },
-  ...playable.map((c) => ({
-    route: watchRoute(c),
-    changefreq: "daily",
-    priority: "0.7",
-  })),
-]
-
-// De-duplicate: several channels can share a slug path after normalisation.
-const seen = new Set()
-const unique = entries.filter((e) => {
-  if (seen.has(e.route)) return false
-  seen.add(e.route)
-  return true
-})
-
-const body = unique
+const body = routes
   .map(
     (e) =>
       `  <url>\n` +
@@ -216,10 +117,9 @@ const robots =
 
 writeFileSync(join(outDir, "robots.txt"), robots, "utf-8")
 
-const skipped = channels.length - playable.length
 const where = outDir.replace(`${frontend}/`, "")
 console.log(
-  `sitemap: ${kept ? "kept" : "wrote"} ${where}/sitemap.xml (${unique.length} urls` +
-    `${skipped > 0 ? `, ${skipped} channels skipped as unplayable` : ""}) ` +
+  `sitemap: ${kept ? "kept" : "wrote"} ${where}/sitemap.xml (${routes.length} urls` +
+    `${skippedChannels > 0 ? `, ${skippedChannels} channels skipped as unplayable` : ""}) ` +
     `and ${where}/robots.txt${root ? ` at ${root}` : " [relative]"}`,
 )

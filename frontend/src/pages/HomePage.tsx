@@ -214,7 +214,7 @@ export function HomePage() {
           </div>
         </div>
         <div className="home-command__actions">
-          <Link to="/multiview" className="btn-ghost home-multiview-link">
+          <Link to="/multiview/" className="btn-ghost home-multiview-link">
             <Grid3X3 size={18} aria-hidden />
             Multi-view
           </Link>

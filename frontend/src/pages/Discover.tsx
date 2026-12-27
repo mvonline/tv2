@@ -213,10 +213,10 @@ export default function Discover() {
   return <main className="discover" ref={root}>
     <nav>
       <Link to="/" className="d-brand">TV<span>2</span></Link>
-      <Link to="/guide"><ListVideo/>All channels</Link>
+      <Link to="/guide/"><ListVideo/>All channels</Link>
       <Link to="/?browse=favorites" data-section="favorites"><Heart/>Favorites</Link>
       <Link to="/?browse=recent" data-section="recent"><History/>Recent</Link>
-      <Link to="/multiview"><Grid2X2/>Multi View</Link>
+      <Link to="/multiview/"><Grid2X2/>Multi View</Link>
       {television && <button className="d-pad" aria-label="Channel number pad" onClick={() => setPad(true)}><Grip/>123</button>}
       {!section && <div role="search" className="d-search">
         <Search aria-hidden="true"/>
