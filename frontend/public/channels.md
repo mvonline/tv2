@@ -100,7 +100,7 @@
 - [Net TV](<https://tv2.vafa.one/watch/farsi-film-tv/net-tv/>)
 - [Gem Onyx](<https://tv2.vafa.one/watch/farsi-film-tv/onyx/>)
 - [OXIR TV](<https://tv2.vafa.one/watch/farsi-film-tv/oxir-tv/>)
-- [Persiana Asia](<https://tv2.vafa.one/watch/farsi-film-tv/persiana-china/>)
+- [Persiana China](<https://tv2.vafa.one/watch/farsi-film-tv/persiana-china/>)
 - [Persiana Cinema](<https://tv2.vafa.one/watch/farsi-film-tv/persiana-cinema/>)
 - [Persiana Comedy](<https://tv2.vafa.one/watch/farsi-film-tv/persiana-comedy/>)
 - [Persiana Family](<https://tv2.vafa.one/watch/farsi-film-tv/persiana-family/>)
