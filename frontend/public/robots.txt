@@ -1,7 +1,12 @@
+# LLM content guide: https://tv2.vafa.one/llms.txt
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: PerplexityBot
 User-agent: *
-Allow: /
-
-# The HLS proxy is not content; crawling it would pull video segments.
+# The HLS proxy serves video segments, not channel pages.
 Disallow: /proxy/
+Allow: /
 
 Sitemap: https://tv2.vafa.one/sitemap.xml

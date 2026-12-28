@@ -1,0 +1,16 @@
+# TV2
+
+> TV2 is a searchable directory and player for live television and radio channels.
+
+Use the channel directory to find a station by name and link to its public watch page. A listing does not guarantee current availability or identify the programme on air. Playback requires an internet connection and JavaScript.
+
+## Browse
+
+- [Home](https://tv2.vafa.one/): Discover live TV and radio.
+- [Channel guide](https://tv2.vafa.one/guide/): Browse categories, search channels and manage favorites.
+- [Multi-view](https://tv2.vafa.one/multiview/): Watch multiple channels side by side.
+
+## Channel lookup
+
+- [Channel directory](https://tv2.vafa.one/channels.md): Plain Markdown list of channel names and watch pages.
+- [Sitemap](https://tv2.vafa.one/sitemap.xml): Public page URLs for discovery.

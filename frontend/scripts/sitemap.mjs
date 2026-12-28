@@ -1,5 +1,5 @@
 /**
- * Generate sitemap.xml and robots.txt from the channel list.
+ * Generate the sitemap, crawler rules and LLM guides from the channel list.
  *
  * Two callers, one generator:
  *   - the scrape workflow, right after channels.json changes, writing into
@@ -106,16 +106,47 @@ function unchangedApartFromLastmod(next, path) {
 const kept = unchangedApartFromLastmod(xml, sitemapPath)
 if (!kept) writeFileSync(sitemapPath, xml, "utf-8")
 
-const robots =
-  `User-agent: *\n` +
-  `Allow: /\n` +
-  `\n` +
-  `# The HLS proxy is not content; crawling it would pull video segments.\n` +
-  `Disallow: ${basePath}proxy/\n` +
-  `\n` +
-  `Sitemap: ${loc("sitemap.xml")}\n`
+const robots = `# LLM content guide: ${loc("llms.txt")}
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: *
+# The HLS proxy serves video segments, not channel pages.
+Disallow: ${basePath}proxy/
+Allow: /
 
+Sitemap: ${loc("sitemap.xml")}
+`
 writeFileSync(join(outDir, "robots.txt"), robots, "utf-8")
+
+const guide = `# TV2
+
+> TV2 is a searchable directory and player for live television and radio channels.
+
+Use the channel directory to find a station by name and link to its public watch page. A listing does not guarantee current availability or identify the programme on air. Playback requires an internet connection and JavaScript.
+
+## Browse
+
+- [Home](${loc("")}): Discover live TV and radio.
+- [Channel guide](${loc("guide/")}): Browse categories, search channels and manage favorites.
+- [Multi-view](${loc("multiview/")}): Watch multiple channels side by side.
+
+## Channel lookup
+
+- [Channel directory](${loc("channels.md")}): Plain Markdown list of channel names and watch pages.
+- [Sitemap](${loc("sitemap.xml")}): Public page URLs for discovery.
+`
+writeFileSync(join(outDir, "llms.txt"), guide, "utf-8")
+
+const channels = routes
+  .filter(({ route }) => route.startsWith("watch/"))
+  .map(({ title, route }) => {
+    const name = title.replace(/ — Live TV$/, "").replace(/\s+/g, " ").replace(/[\\[\]<>]/g, "\\$&")
+    return `- [${name}](<${loc(route)}>)`
+  })
+writeFileSync(join(outDir, "channels.md"), "# TV2 channel directory\n\n" + channels.join("\n") + "\n", "utf-8")
 
 const where = outDir.replace(`${frontend}/`, "")
 console.log(
