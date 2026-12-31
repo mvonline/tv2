@@ -46,6 +46,7 @@ function renderRouteHtml(template, { title, description, canonicalUrl }) {
 
   const extraTags = [
     canonicalUrl ? `    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />` : null,
+    canonicalUrl && canonicalUrl.includes("/vod") ? `    <meta name="referrer" content="no-referrer" />` : null,
     `    <meta property="og:type" content="website" />`,
     `    <meta property="og:title" content="${escapeHtml(title)}" />`,
     `    <meta property="og:description" content="${escapeHtml(description)}" />`,

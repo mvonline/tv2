@@ -36,6 +36,31 @@ function isEmbedLink(link: VodLink): boolean {
   return low.includes("youtube.com") || low.includes("youtu.be") || low.includes("vimeo.com")
 }
 
+const DEAD_OR_LEGACY_HOSTS = [
+  "soltaan.com",
+  "mediascatter.com",
+  "cdn.farsiland.com",
+  "stackpathstorage.com",
+  "filebase.com",
+  "cdn.farsiii.fun",
+  "dl.logoworld.me",
+]
+
+function linkScore(link: VodLink): number {
+  const low = link.url.toLowerCase()
+  if (DEAD_OR_LEGACY_HOSTS.some((h) => low.includes(h))) return 100
+  if (low.startsWith("http://")) return 90
+  if (low.includes("stream.farsicdn.co")) return 1
+  if (low.includes("oraclecloud.com")) return 2
+  if (link.type === "mp4" || link.type === "hls") return 5
+  if (isEmbedLink(link)) return 10
+  return 20
+}
+
+function rankLinks(links: VodLink[]): VodLink[] {
+  return [...links].sort((a, b) => linkScore(a) - linkScore(b))
+}
+
 function toEmbedUrl(url: string): string {
   const watchMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,})/)
   if (watchMatch) return `https://www.youtube.com/embed/${watchMatch[1]}?autoplay=1`
@@ -51,24 +76,42 @@ function MediaPlayer({
   title: string
   poster?: string | null
 }) {
+  const orderedLinks = useMemo(() => rankLinks(links), [links])
   const [mirrorIdx, setMirrorIdx] = useState(0)
+  const [allFailed, setAllFailed] = useState(false)
 
   useEffect(() => {
     setMirrorIdx(0)
-  }, [links])
+    setAllFailed(false)
+  }, [orderedLinks])
 
-  const active = links[mirrorIdx] ?? null
+  const active = orderedLinks[mirrorIdx] ?? null
 
   return (
     <>
       <div className="vod-player-shell">
         {!active ? (
           <div className="vod-player-empty">No playable stream link found for this item.</div>
+        ) : allFailed ? (
+          <div className="vod-player-empty">
+            <div>
+              <p>This video source is currently unavailable or offline.</p>
+              <a
+                href={active.url}
+                target="_blank"
+                rel="noreferrer"
+                style={{ marginTop: "0.6em", background: "#ffffff18", border: "1px solid #ffffff30", padding: "0.45em 0.9em" }}
+              >
+                <ExternalLink size={14} /> Try opening link directly
+              </a>
+            </div>
+          </div>
         ) : isEmbedLink(active) ? (
           <iframe
             key={active.url}
             src={toEmbedUrl(active.url)}
             title={title}
+            referrerPolicy="no-referrer"
             allow="autoplay; fullscreen; picture-in-picture"
             allowFullScreen
           />
@@ -81,23 +124,28 @@ function MediaPlayer({
             autoPlay
             playsInline
             onError={() => {
-              if (mirrorIdx + 1 < links.length) {
+              if (mirrorIdx + 1 < orderedLinks.length) {
                 setMirrorIdx(mirrorIdx + 1)
+              } else {
+                setAllFailed(true)
               }
             }}
           />
         )}
       </div>
 
-      {links.length > 0 && (
+      {orderedLinks.length > 0 && (
         <div className="vod-controls-row">
-          {links.length > 1 &&
-            links.map((lnk, i) => (
+          {orderedLinks.length > 1 &&
+            orderedLinks.map((lnk, i) => (
               <button
                 key={lnk.url}
                 type="button"
                 className={`vod-mirror-btn ${i === mirrorIdx ? "active" : ""}`}
-                onClick={() => setMirrorIdx(i)}
+                onClick={() => {
+                  setAllFailed(false)
+                  setMirrorIdx(i)
+                }}
               >
                 <Play size={14} /> Server {i + 1} ({lnk.type.toUpperCase()})
               </button>
@@ -132,6 +180,24 @@ export default function VodPage() {
   const seriesSlug = params.get("series")
   const episodeUrl = params.get("ep")
 
+  // Omit Referer header while on /vod/ so stream CDNs (e.g. stream.farsicdn.co)
+  // do not reject cross-origin <video> requests with HTTP 403.
+  useEffect(() => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="referrer"]')
+    const created = !meta
+    const prev = meta?.getAttribute("content") ?? null
+    if (!meta) {
+      meta = document.createElement("meta")
+      meta.name = "referrer"
+      document.head.appendChild(meta)
+    }
+    meta.content = "no-referrer"
+    return () => {
+      if (created) meta?.remove()
+      else if (prev !== null) meta?.setAttribute("content", prev)
+    }
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     setStatus("loading")
@@ -157,8 +223,9 @@ export default function VodPage() {
     }
   }, [])
 
-  const movies = catalog?.movies ?? []
-  const series = catalog?.series ?? []
+  // Show newest items first (sitemap appends newer releases at the end).
+  const movies = useMemo(() => [...(catalog?.movies ?? [])].reverse(), [catalog])
+  const series = useMemo(() => [...(catalog?.series ?? [])].reverse(), [catalog])
 
   const selectedMovie: VodMovie | undefined = useMemo(
     () => (movieSlug ? movies.find((m) => m.slug === movieSlug) : undefined),
