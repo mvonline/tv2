@@ -80,6 +80,11 @@ function MediaPlayer({
             controls
             autoPlay
             playsInline
+            onError={() => {
+              if (mirrorIdx + 1 < links.length) {
+                setMirrorIdx(mirrorIdx + 1)
+              }
+            }}
           />
         )}
       </div>

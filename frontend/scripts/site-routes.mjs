@@ -107,6 +107,14 @@ export function loadSiteRoutes(channelsJsonPath) {
       priority: "0.8",
     },
     {
+      route: "vod/",
+      segments: ["vod"],
+      title: "Movies & Series — TV2",
+      description: "Watch Iranian movies and TV series online.",
+      changefreq: "daily",
+      priority: "0.9",
+    },
+    {
       route: "multiview/",
       segments: ["multiview"],
       title: "Multi-View — Live TV",
