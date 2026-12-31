@@ -275,6 +275,19 @@ class MainActivity : ComponentActivity() {
         lookupAndPlay { it.channels.getOrNull(number - 1)?.takeIf { c -> c.url != null } }
     }
 
+    private fun seekBy(deltaMs: Long) {
+        val p = controller ?: return
+        val duration = p.duration
+        val currentPos = p.currentPosition.coerceAtLeast(0L)
+        val target = if (duration > 0L && duration != androidx.media3.common.C.TIME_UNSET) {
+            (currentPos + deltaMs).coerceIn(0L, duration)
+        } else {
+            (currentPos + deltaMs).coerceAtLeast(0L)
+        }
+        p.seekTo(target)
+        revealControls()
+    }
+
     private fun toggleChannels() {
         channelList = !channelList
         revealControls()
@@ -344,7 +357,20 @@ class MainActivity : ComponentActivity() {
         val code = event.keyCode
         if (remoteKeys.isContinuation(event.deviceId, code, event.downTime,
                 event.action == KeyEvent.ACTION_UP, event.repeatCount)) return true
-        if (active != null && !adding && !pip && !settings && event.action == KeyEvent.ACTION_DOWN &&
+        val isVod = active?.id?.startsWith("vod:") == true
+        if (active != null && !adding && !pip && !settings && event.action == KeyEvent.ACTION_DOWN) {
+            if (code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || (isVod && controlsHidden && code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                remoteKeys.consumePress(event.deviceId, code, event.downTime)
+                seekBy(10_000L)
+                return true
+            }
+            if (code == KeyEvent.KEYCODE_MEDIA_REWIND || (isVod && controlsHidden && code == KeyEvent.KEYCODE_DPAD_LEFT)) {
+                remoteKeys.consumePress(event.deviceId, code, event.downTime)
+                seekBy(-10_000L)
+                return true
+            }
+        }
+        if (active != null && !isVod && !adding && !pip && !settings && event.action == KeyEvent.ACTION_DOWN &&
             (code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_MENU ||
                 (controlsHidden && code == KeyEvent.KEYCODE_DPAD_RIGHT) ||
                 (channelList && code == KeyEvent.KEYCODE_DPAD_LEFT))) {

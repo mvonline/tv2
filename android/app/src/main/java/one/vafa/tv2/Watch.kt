@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,6 +25,16 @@ import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+
+private fun formatTime(ms: Long): String {
+    val totalSeconds = (ms.coerceAtLeast(0L)) / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
+    else "%02d:%02d".format(minutes, seconds)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,42 +85,144 @@ fun Watch(channel: Channel, second: Channel?, player: Player, library: Library, 
                 library.playbackSection(channel).lastViewed(library.recent, channel, second)
             }
             val sound = if (alternate && second != null) second else channel
+            val isVod = sound.id.startsWith("vod:")
             val shade = remember { Brush.verticalGradient(listOf(Color.Transparent, Color(0xB0000000), Color(0xDF000000))) }
             var playing by remember(player) { mutableStateOf(player.playWhenReady) }
+            var positionMs by remember(player, channel.id) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
+            var durationMs by remember(player, channel.id) { mutableLongStateOf(player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L) }
+            var seekable by remember(player, channel.id) { mutableStateOf(isVod || player.isCurrentMediaItemSeekable) }
+            var dragging by remember { mutableStateOf(false) }
+            var dragPositionMs by remember { mutableFloatStateOf(0f) }
+
             DisposableEffect(player) {
                 val listener = object : Player.Listener {
                     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                         playing = playWhenReady
                     }
+                    override fun onPlaybackStateChanged(state: Int) {
+                        val d = player.duration
+                        if (d > 0 && d != C.TIME_UNSET) durationMs = d
+                        seekable = isVod || player.isCurrentMediaItemSeekable
+                    }
+                    override fun onPositionDiscontinuity(
+                        oldPosition: Player.PositionInfo,
+                        newPosition: Player.PositionInfo,
+                        reason: Int
+                    ) {
+                        if (!dragging) positionMs = player.currentPosition.coerceAtLeast(0L)
+                    }
                 }
                 player.addListener(listener)
                 onDispose { player.removeListener(listener) }
             }
+
+            LaunchedEffect(player, channel.id, dragging) {
+                while (true) {
+                    val d = player.duration
+                    if (d > 0 && d != C.TIME_UNSET) durationMs = d
+                    seekable = isVod || player.isCurrentMediaItemSeekable
+                    if (!dragging) {
+                        positionMs = player.currentPosition.coerceAtLeast(0L)
+                    }
+                    delay(400)
+                }
+            }
+
+            fun seekBy(deltaMs: Long) {
+                val currentPos = player.currentPosition.coerceAtLeast(0L)
+                val target = if (durationMs > 0L) {
+                    (currentPos + deltaMs).coerceIn(0L, durationMs)
+                } else {
+                    (currentPos + deltaMs).coerceAtLeast(0L)
+                }
+                player.seekTo(target)
+                positionMs = target
+            }
+
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(shade)
                 .safeDrawingPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = 14.dp, top = 36.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (sound.logo != null) AsyncImage(sound.logo, null, Modifier.size(38.dp))
-                    Text(if (sound.radio) "RADIO" else "LIVE", color = Lime, fontSize = 12.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    Text(sound.number.toString(), color = Muted, fontSize = 14.sp)
+                    Text(
+                        when {
+                            sound.category == "vod-movie" -> "MOVIE"
+                            sound.category == "vod-series" -> "SERIES"
+                            sound.radio -> "RADIO"
+                            else -> "LIVE"
+                        },
+                        color = Lime,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (sound.number > 0) Text(sound.number.toString(), color = Muted, fontSize = 14.sp)
                     Text(sound.name, color = Color.White, fontSize = 20.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (seekable && durationMs > 0L) {
+                    Spacer(Modifier.height(6.dp))
+                    val displayPos = if (dragging) dragPositionMs.toLong() else positionMs.coerceIn(0L, durationMs)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(formatTime(displayPos), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Slider(
+                            value = displayPos.toFloat(),
+                            onValueChange = { value ->
+                                dragging = true
+                                dragPositionMs = value
+                            },
+                            onValueChangeFinished = {
+                                val target = dragPositionMs.toLong().coerceIn(0L, durationMs)
+                                player.seekTo(target)
+                                positionMs = target
+                                dragging = false
+                            },
+                            valueRange = 0f..durationMs.toFloat(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Lime,
+                                activeTrackColor = Lime,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(formatTime(durationMs), color = Muted, fontSize = 12.sp)
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassButton("Channels", toggleChannels, Modifier.focusRequester(first)) { Icon(Icons.AutoMirrored.Filled.List, null, tint = it) }
-                    GlassButton("Previous channel", { next(-1) }) { Icon(painterResource(R.drawable.ic_previous), null, tint = it) }
+                    if (!isVod) {
+                        GlassButton("Channels", toggleChannels, Modifier.focusRequester(first)) { Icon(Icons.AutoMirrored.Filled.List, null, tint = it) }
+                        GlassButton("Previous channel", { next(-1) }) { Icon(painterResource(R.drawable.ic_previous), null, tint = it) }
+                    }
+                    if (seekable) {
+                        GlassButton(
+                            "Rewind 10 seconds",
+                            { seekBy(-10_000L) },
+                            if (isVod) Modifier.focusRequester(first) else Modifier
+                        ) { tint ->
+                            Text("-10s", color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     GlassButton(if (playing) "Pause" else "Play", {
                         player.playWhenReady = !playing
                         extra?.playWhenReady = player.playWhenReady
-                    }) { tint ->
+                    }, if (isVod && !seekable) Modifier.focusRequester(first) else Modifier) { tint ->
                         if (playing) Icon(painterResource(R.drawable.ic_pause), null, tint = tint)
                         else Icon(Icons.Default.PlayArrow, null, tint = tint)
                     }
-                    GlassButton("Next channel", { next(1) }) { Icon(painterResource(R.drawable.ic_next), null, tint = it) }
+                    if (seekable) {
+                        GlassButton("Forward 10 seconds", { seekBy(10_000L) }) { tint ->
+                            Text("+10s", color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (!isVod) {
+                        GlassButton("Next channel", { next(1) }) { Icon(painterResource(R.drawable.ic_next), null, tint = it) }
+                    }
                     if (previous != null) {
                         var failed by remember(previous.logo) { mutableStateOf(false) }
                         GlassButton("Last viewed · ${previous.number} ${previous.name}", { replay(previous) }) { tint ->
