@@ -50,6 +50,7 @@ dependencies {
 val topicAssets = tasks.register<Sync>("topicAssets") {
     from("../../backend/topic_rules.json")
     from("../../backend/data/channels.json")
+    from("../../backend/data/ispane_catalog.json")
     // Only ship artwork referenced by the bundled directory, not the entire logo archive.
     val seed = file("../../backend/data/channels.json")
     val rows = (groovy.json.JsonSlurper().parseText(seed.readText()) as Map<*, *>)["channels"] as List<*>

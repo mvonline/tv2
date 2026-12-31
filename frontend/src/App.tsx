@@ -10,6 +10,7 @@ import { television } from "@/lib/television"
 const Discover = lazy(() => import("@/pages/Discover"))
 const HomePage = lazy(() => import("@/pages/HomePage").then(m => ({ default: m.HomePage })))
 const TvPage = lazy(() => import("@/pages/TvPage"))
+const VodPage = lazy(() => import("@/pages/VodPage"))
 
 // hls.js alone is 542 kB minified, and it is reachable only from these two
 // routes — the home page cannot play anything. Loading them on demand keeps it
@@ -97,6 +98,7 @@ export default function App() {
                   <Routes>
                     <Route path="/" element={<Discover />} />
                     <Route path="/guide" element={television ? <TvPage /> : <HomePage />} />
+                    <Route path="/vod/*" element={<VodPage />} />
                     <Route path="/watch/*" element={television ? <TvPage /> : <WatchPage />} />
                     <Route path="/multiview" element={<MultiViewPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />

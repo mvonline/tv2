@@ -2,8 +2,10 @@ package one.vafa.tv2
 
 import android.app.PictureInPictureParams
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -175,7 +177,7 @@ class MainActivity : ComponentActivity() {
                             BackHandler(adding) { adding = false }
                             screens.SaveableStateProvider(if (adding) "secondary" else library.server) {
                                 Browse(library, adding, current?.id, returnChannel, { returnChannel = null }, { editing = it },
-                                    { digits = ""; if (adding) adding = false else settings = true }, ::select) { message = "Channels synced" }
+                                    { digits = ""; if (adding) adding = false else settings = true }, ::select, ::openExternal) { message = "Channels synced" }
                             }
                         }
                     }
@@ -203,6 +205,14 @@ class MainActivity : ComponentActivity() {
             setMediaItem(c.mediaItem())
             prepare()
             play()
+        }
+    }
+
+    private fun openExternal(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            message = "Unable to open link"
         }
     }
 
@@ -439,7 +449,7 @@ private fun ServerSettings(library: Library, testRemote: () -> Unit, compatibili
 @Composable
 private fun Browse(library: Library, adding: Boolean, current: String?,
                    returnChannel: String?, restored: () -> Unit, edit: (Boolean) -> Unit,
-                   settings: () -> Unit, select: (Channel) -> Unit, messageSynced: () -> Unit) {
+                   settings: () -> Unit, select: (Channel) -> Unit, openExternal: (String) -> Unit, messageSynced: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf("All") }
     val directory = library.directory
@@ -457,9 +467,10 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
         }
     }
     val history = menu.first { it.key == "Recent" }
+    val isVodTab = !adding && tab == "Vod"
     val selected = menu.find { it.key == tab } ?: menu.first()
     var searching by rememberSaveable { mutableStateOf(false) }
-    val home = !adding && selected.key == "All" && !searching && query.isEmpty()
+    val home = !adding && !isVodTab && selected.key == "All" && !searching && query.isEmpty()
     // Multi View's picker must not replace the primary player's category.
     SideEffect { if (!adding) library.browsingSection = selected }
     val resume = remember(selected, library.recent) { selected.lastViewed(library.recent) }
@@ -534,8 +545,25 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                     true
                 } else false
             }, state = rail, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (!adding) {
+                    item(key = "Vod") {
+                        MenuItem(
+                            Section("Vod", "Movies & Series", emptyList()),
+                            isVodTab,
+                            categoryFocus,
+                            countOverride = library.vod.totalCount
+                        ) {
+                            tab = "Vod"
+                            query = ""
+                            searching = false
+                            focusSearch = false
+                            pending = null
+                            if (!wide) scope.launch { drawer.close() }
+                        }
+                    }
+                }
                 items(menu, key = { it.key }) { section ->
-                    MenuItem(section, selected.key == section.key, categoryFocus) {
+                    MenuItem(section, !isVodTab && selected.key == section.key, categoryFocus) {
                         // Reset in the same measure pass as the new list.
                         grid.requestScrollToItem(0)
                         tab = section.key
@@ -576,7 +604,7 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                     Text("tv2", color = Color.White, fontSize = 25.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Black)
                     Icon(Icons.Default.PlayArrow, null, tint = Lime, modifier = Modifier.size(22.dp))
                 }
-                Text(if (adding) "Add screen" else if (home) "Home" else selected.label,
+                Text(if (adding) "Add screen" else if (isVodTab) "Movies & Series" else if (home) "Home" else selected.label,
                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -626,6 +654,15 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                     modifier = Modifier.fillMaxWidth().focusRequester(searchField).onFocusChanged { edit(it.isFocused) },
                     trailingIcon = if (query.isEmpty()) null else {{ TextButton(onClick = { updateQuery("") }) { Text("Clear") } }})
             }
+            if (isVodTab) {
+                VodBrowser(
+                    vod = library.vod,
+                    query = query,
+                    wide = wide,
+                    onPlay = select,
+                    onOpenExternal = openExternal
+                )
+            } else {
             if (library.busy && directory.channels.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
             library.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             if (!library.busy && visible.isEmpty()) Text(when {
@@ -705,6 +742,7 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                     }
                 }
             }
+            }
         }
     }
     BackHandler(!wide && drawer.isOpen) { scope.launch { drawer.close() } }
@@ -721,7 +759,7 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
 }
 
 @Composable
-private fun MenuItem(section: Section, active: Boolean, requester: FocusRequester, choose: () -> Unit) {
+private fun MenuItem(section: Section, active: Boolean, requester: FocusRequester, countOverride: Int? = null, choose: () -> Unit) {
     var focus by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(13.dp)
     Surface(onClick = choose, shape = shape, color = if (focus) Color.White else if (active) Lime.copy(alpha = .13f) else Color.Transparent,
@@ -730,7 +768,7 @@ private fun MenuItem(section: Section, active: Boolean, requester: FocusRequeste
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(section.label, color = if (focus) Ink else if (active) Lime else Color.White, modifier = Modifier.weight(1f),
                 fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(section.rows.size.toString(), color = if (focus) Ink else Muted, fontSize = 12.sp)
+            Text((countOverride ?: section.rows.size).toString(), color = if (focus) Ink else Muted, fontSize = 12.sp)
         }
     }
 }

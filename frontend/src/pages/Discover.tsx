@@ -1,7 +1,7 @@
 import { ChannelNumber } from "@/components/ChannelNumber"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowLeft, Grid2X2, Grip, Heart, History, ListVideo, Play, Search, X } from "lucide-react"
+import { ArrowLeft, Clapperboard, Grid2X2, Grip, Heart, History, ListVideo, Play, Search, X } from "lucide-react"
 import { useCategoriesConfig } from "@/context/CategoriesContext"
 import { useChannels } from "@/context/ChannelsContext"
 import { useFavorites } from "@/context/FavoritesContext"
@@ -214,6 +214,7 @@ export default function Discover() {
     <nav>
       <Link to="/" className="d-brand">TV<span>2</span></Link>
       <Link to="/guide/"><ListVideo/>All channels</Link>
+      <Link to="/vod/"><Clapperboard/>Movies &amp; Series</Link>
       <Link to="/?browse=favorites" data-section="favorites"><Heart/>Favorites</Link>
       <Link to="/?browse=recent" data-section="recent"><History/>Recent</Link>
       <Link to="/multiview/"><Grid2X2/>Multi View</Link>

@@ -12,6 +12,8 @@ All channels, Favorites and each category put your most watched channels first w
 
 Open **Last viewed** on Home to revisit up to 24 channels. Next, Prev and CH+/CH− stay in the selected category. Video stays full screen. [Translucent player controls](android/screenshots/TV2-glass.png) hide after five seconds of inactivity. Tap or press OK to bring them back without resizing the video.
 
+Open **Movies & Series** in the web app (`/vod/`) or the Android sidebar to browse Iranian movies and series with season/episode selection and direct playback, fed by the `ispane_crawler.py` catalog.
+
 Search the offline catalog by name or number. Live playback requires an internet connection.
 
 [TV home and Last viewed](android/screenshots/TV2-TV.png) · [Mobile home](android/screenshots/TV2-Phone.png) · [Sports and remote focus](android/screenshots/TV2-Back.png)
@@ -45,11 +47,13 @@ Python tooling pulls live TV metadata from [aparatchii.com](https://www.aparatch
 | Path                            | Purpose                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------- |
 | `backend/scrape.py`             | Crawls categories, writes `channels.json`, downloads logos                            |
+| `backend/ispane_crawler.py`     | Crawls movies, series, episodes, and video links into `ispane_catalog.json`           |
 | `backend/ai_categorize.py`      | Sets `ai_category` per channel (name/slug keywords + path hints; **no external API**) |
 | `backend/sync_categories.py`    | Ensures every `ai_category` in JSON exists in SQLite                                  |
 | `backend/main.py`               | **FastAPI:** HLS proxy + `/api/categories` + HTTP Basic **admin** + `/admin` UI       |
 | `backend/hls_proxy.py`          | HLS proxy router; legacy `**uvicorn hls_proxy:app`** = proxy only                     |
 | `backend/data/channels.json`    | Generated channel list                                                                |
+| `backend/data/ispane_catalog.json` | Generated movies & series catalog (title, episodes, direct/embed links)            |
 | `backend/data/categories.db`    | SQLite: section **labels**, **sort order**, **active** (optional; synced in CI)       |
 | `logo/`                         | Downloaded images referenced by relative paths in JSON                                |
 | `frontend/`                     | React + Vite SPA                                                                      |
@@ -325,6 +329,20 @@ python backend/sync_categories.py
 
 `CHANNELS_JSON` can point at a non-default JSON path.
 
+### Movies & Series crawler (`ispane_crawler.py`)
+
+Crawl movies, series, episodes, and video links from `ispanechannel.it.com`:
+
+```powershell
+# Full sitemap crawl (resumable)
+python backend/ispane_crawler.py --resume --output backend/data/ispane_catalog.json
+
+# Quick crawl of featured homepage items only
+python backend/ispane_crawler.py --from-home --output backend/data/ispane_catalog.json
+```
+
+The generated `backend/data/ispane_catalog.json` is copied into `dist/data/ispane_catalog.json` during frontend builds and bundled/synced by the Android app for the **Movies & Series** section.
+
 ---
 
 ## Channel JSON
@@ -339,6 +357,7 @@ Each channel includes: `name`, `stream_url`, `stream_type`, `stream_host`, `requ
 | Workflow                                                               | Role                                                                                                                                                                          |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[scrape-channels.yml](.github/workflows/scrape-channels.yml)`         | On a schedule and **workflow_dispatch**: scrape → `**ai_categorize.py`** → `**sync_categories.py**` → commit `**channels.json**`, `**categories.db**`, `**logo/**` if changed |
+| `[scrape-movies.yml](.github/workflows/scrape-movies.yml)`             | Daily (`03:00 UTC`) and **workflow_dispatch**: crawl movies, series, and episodes → commit `**ispane_catalog.json**` if changed and trigger Pages deploy                     |
 | `[deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml)` | Build frontend and deploy to Pages when relevant paths change                                                                                                                 |
 
 

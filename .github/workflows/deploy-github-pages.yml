@@ -9,6 +9,7 @@ on:
     paths:
       - "frontend/**"
       - "backend/data/channels.json"
+      - "backend/data/ispane_catalog.json"
       - "logo/**"
       - ".github/workflows/deploy-github-pages.yml"
   workflow_dispatch:

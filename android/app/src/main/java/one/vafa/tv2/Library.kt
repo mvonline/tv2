@@ -46,10 +46,16 @@ class Library(app: Application) : AndroidViewModel(app) {
         val key = MessageDigest.getInstance("SHA-256").digest(base.toByteArray()).joinToString("") { "%02x".format(it) }
         return File(getApplication<Application>().filesDir, "catalog-$key.json")
     }
+    private fun vodCache(base: String): File {
+        val key = MessageDigest.getInstance("SHA-256").digest(base.toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(getApplication<Application>().filesDir, "vod-$key.json")
+    }
     private val http = OkHttpClient.Builder().callTimeout(18, TimeUnit.SECONDS).build()
     var server by mutableStateOf(prefs.getString("server", null) ?: DEFAULT_SERVER)
         private set
     var directory by mutableStateOf(Catalog(emptyList(), emptyList()))
+        private set
+    var vod by mutableStateOf(VodCatalog())
         private set
     val channels get() = directory.channels
     var browsingSection: Section? = null
@@ -173,6 +179,46 @@ class Library(app: Application) : AndroidViewModel(app) {
             .put("syncedAt", System.currentTimeMillis())
     }
 
+    private fun downloadVod(base: String): String? = runCatching {
+        val request = Request.Builder().url("$base/data/ispane_catalog.json").build()
+        http.newCall(request).execute().use {
+            if (!it.isSuccessful) return@use null
+            it.body?.string()
+        }
+    }.getOrNull()
+
+    private fun loadVodLocal(base: String): VodCatalog? {
+        val file = vodCache(base)
+        runCatching {
+            if (file.isFile) return parseVodCatalog(file.readText())
+        }
+        if (base == DEFAULT_SERVER) {
+            return runCatching {
+                val seed = getApplication<Application>().assets.open("ispane_catalog.json")
+                    .bufferedReader().use { it.readText() }
+                parseVodCatalog(seed)
+            }.getOrNull()
+        }
+        return null
+    }
+
+    private fun syncVod(base: String) {
+        viewModelScope.launch {
+            val fresh = withContext(Dispatchers.IO) {
+                val raw = downloadVod(base) ?: return@withContext null
+                val parsed = runCatching { parseVodCatalog(raw) }.getOrNull() ?: return@withContext null
+                runCatching {
+                    val file = vodCache(base)
+                    val temp = File(file.parentFile, file.name + ".tmp")
+                    temp.writeText(raw)
+                    temp.renameTo(file)
+                }
+                parsed
+            }
+            if (fresh != null && !fresh.isEmpty) vod = fresh
+        }
+    }
+
     fun load(address: String, force: Boolean = true, onSaved: () -> Unit = {}) {
         if (busy) return
         busy = true
@@ -180,6 +226,9 @@ class Library(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val base = serverUrl(address)
+                if (vod.isEmpty) {
+                    withContext(Dispatchers.IO) { loadVodLocal(base) }?.let { vod = it }
+                }
                 val file = cache(base)
                 val previous = withContext(Dispatchers.IO) {
                     val legacy = File(getApplication<Application>().cacheDir, file.name)
@@ -215,6 +264,7 @@ class Library(app: Application) : AndroidViewModel(app) {
                 directory = fresh
                 lastSync = snapshot.getLong("syncedAt")
                 syncLogos(base, snapshot, missing)
+                syncVod(base)
                 server = base
                 prefs.edit().putString("server", base).apply()
                 onSaved()

@@ -24,6 +24,14 @@ function devAssetsMiddleware() {
             return
           }
         }
+        if (raw === "/data/ispane_catalog.json" || raw.startsWith("/data/ispane_catalog.json")) {
+          const file = path.join(rootDir, "backend", "data", "ispane_catalog.json")
+          if (fs.existsSync(file)) {
+            res.setHeader("Content-Type", "application/json; charset=utf-8")
+            fs.createReadStream(file).pipe(res)
+            return
+          }
+        }
         if (raw.startsWith("/logo/")) {
           const rel = decodeURIComponent(raw.slice("/logo/".length))
           const safe = path.normalize(rel).replace(/^(\.\.(\/|\\|$))+/, "")
@@ -110,6 +118,11 @@ export default defineConfig(({ mode }) => {
           // Flatten backend/data/... under dest "data" → dist/data/channels.json (stripBase: see plugin source).
           {
             src: "../backend/data/channels.json",
+            dest: "data",
+            rename: { stripBase: 2 },
+          },
+          {
+            src: "../backend/data/ispane_catalog.json",
             dest: "data",
             rename: { stripBase: 2 },
           },
