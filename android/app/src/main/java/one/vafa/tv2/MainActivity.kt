@@ -516,6 +516,7 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
     var focusSearch by remember { mutableStateOf(false) }
     val rail = androidx.compose.foundation.lazy.rememberLazyListState()
     val categoryFocus = remember { FocusRequester() }
+    val vodFocus = remember { FocusRequester() }
     var lastCard by rememberSaveable { mutableStateOf<String?>(null) }
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -566,9 +567,17 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                 modifier = Modifier.padding(start = 10.dp, bottom = 10.dp))
             LazyColumn(Modifier.weight(1f).onPreviewKeyEvent { event ->
                 val key = event.nativeKeyEvent
-                if (wide && key.action == KeyEvent.ACTION_DOWN && key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && visible.isNotEmpty()) {
-                    pending = lastCard ?: ""
-                    true
+                if (wide && key.action == KeyEvent.ACTION_DOWN && key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    if (isVodTab) {
+                        scope.launch {
+                            withFrameNanos { }
+                            runCatching { vodFocus.requestFocus() }
+                        }
+                        true
+                    } else if (visible.isNotEmpty()) {
+                        pending = lastCard ?: ""
+                        true
+                    } else false
                 } else false
             }, state = rail, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (!adding) {
@@ -585,6 +594,10 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                             focusSearch = false
                             pending = null
                             if (!wide) scope.launch { drawer.close() }
+                            else scope.launch {
+                                withFrameNanos { }
+                                runCatching { vodFocus.requestFocus() }
+                            }
                         }
                     }
                 }
@@ -685,6 +698,16 @@ private fun Browse(library: Library, adding: Boolean, current: String?,
                     vod = library.vod,
                     query = query,
                     wide = wide,
+                    contentFocus = vodFocus,
+                    onFocusSidebar = {
+                        scope.launch {
+                            if (rail.layoutInfo.visibleItemsInfo.none { it.key == "Vod" }) {
+                                rail.scrollToItem(0)
+                            }
+                            withFrameNanos { }
+                            runCatching { categoryFocus.requestFocus() }
+                        }
+                    },
                     onPlay = select,
                     onOpenExternal = openExternal
                 )

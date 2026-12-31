@@ -13,6 +13,23 @@ data class VodLink(
             url.lowercase().let { ".mp4" in it || ".m3u8" in it || ".mkv" in it }
 }
 
+private val deadLegacyHosts = listOf(
+    "soltaan.com", "mediascatter.com", "cdn.farsiland.com",
+    "stackpathstorage.com", "filebase.com", "cdn.farsiii.fun", "dl.logoworld.me"
+)
+
+private fun VodLink.priority(): Int {
+    val low = url.lowercase()
+    return when {
+        deadLegacyHosts.any { it in low } -> 100
+        low.startsWith("http://") -> 90
+        "stream.farsicdn.co" in low -> 1
+        "oraclecloud.com" in low -> 2
+        isDirectStream -> 5
+        else -> 20
+    }
+}
+
 data class VodMovie(
     val title: String,
     val slug: String,
@@ -26,7 +43,7 @@ data class VodMovie(
     val tokens = normalized("$title $slug ${genres.joinToString(" ")}")
 
     fun primaryDirectLink(): VodLink? =
-        links.firstOrNull { it.isDirectStream }
+        links.filter { it.isDirectStream }.minByOrNull { it.priority() }
             ?: movieLink?.takeIf { it.isNotBlank() }?.let {
                 val t = if (".m3u8" in it.lowercase()) "hls" else if (".mp4" in it.lowercase()) "mp4" else "embed"
                 VodLink(it, t, "primary").takeIf { l -> l.isDirectStream }
@@ -60,7 +77,7 @@ data class VodEpisode(
     val links: List<VodLink>
 ) {
     fun primaryDirectLink(): VodLink? =
-        links.firstOrNull { it.isDirectStream }
+        links.filter { it.isDirectStream }.minByOrNull { it.priority() }
             ?: movieLink?.takeIf { it.isNotBlank() }?.let {
                 val t = if (".m3u8" in it.lowercase()) "hls" else if (".mp4" in it.lowercase()) "mp4" else "embed"
                 VodLink(it, t, "primary").takeIf { l -> l.isDirectStream }
