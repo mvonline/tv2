@@ -1,8 +1,8 @@
 # TV2 — channel guide, scraper & stack
 
-**[Download TV2 for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.5DEV/TV2-0.0.5DEV.apk)**
+**[Download TV2 for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.7DEV/TV2-0.0.7DEV.apk)**
 
-Android 7.0+ · 0.0.5DEV preview · 13 MB · [Setup and server settings](android/README.md)
+Android 7.0+ · 0.0.7DEV preview · 14 MB · [Setup and server settings](android/README.md)
 
 If your TV remote stops responding, try **Settings → Remote compatibility → On**. [Remote troubleshooting](android/README.md#remote-compatibility-in-005dev) explains how to check for missing button releases.
 

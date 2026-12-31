@@ -4,7 +4,7 @@ The Kotlin client uses Jetpack Compose and Media3 ExoPlayer. It runs on Android 
 
 ## Download the preview
 
-[Download TV2 0.0.5DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.5DEV/TV2-0.0.5DEV.apk) (13 MB). Version code 6 lets you install this preview over the previous GitHub preview.
+[Download TV2 0.0.7DEV preview for Android and Android TV](https://github.com/mvonline/tv2/releases/download/android-v0.0.7DEV/TV2-0.0.7DEV.apk) (14 MB). Version code 8 lets you install this preview over the previous GitHub preview.
 
 <img src="screenshots/TV2-TV.png" width="62%" alt="TV home with the Last viewed row and a right-hand category menu"> <img src="screenshots/TV2-menu-phone.png" width="26%" alt="Translucent category menu on mobile">
 
