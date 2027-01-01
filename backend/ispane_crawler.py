@@ -166,6 +166,20 @@ def _get_session() -> requests.Session:
     return sess
 
 
+def fetch_json(url: str, timeout: int = 20, retries: int = 3) -> tuple[Any, dict[str, str]]:
+    last_err: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            resp = _get_session().get(url, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json(), dict(resp.headers)
+        except requests.RequestException as exc:
+            last_err = exc
+            if attempt < retries:
+                time.sleep(0.8 * attempt)
+    raise RuntimeError(f"Failed to fetch {url}: {last_err}")
+
+
 def fetch_text(url: str, timeout: int = 20, retries: int = 3) -> str:
     last_err: Exception | None = None
     for attempt in range(1, retries + 1):
@@ -481,6 +495,66 @@ def discover_from_sitemaps() -> tuple[list[str], list[str]]:
     return list(dict.fromkeys(movie_urls)), list(dict.fromkeys(tvshow_urls))
 
 
+def _discover_wp_endpoint(endpoint: str) -> list[str]:
+    links: list[str] = []
+    page = 1
+    while True:
+        url = f"{BASE_URL}/wp-json/wp/v2/{endpoint}?per_page=100&page={page}&_fields=link"
+        try:
+            items, headers = fetch_json(url)
+        except RuntimeError as exc:
+            # WordPress returns 400 when requesting past the last page
+            if "400" in str(exc) and page > 1:
+                break
+            raise
+        if not isinstance(items, list) or not items:
+            break
+        for item in items:
+            if isinstance(item, dict) and isinstance(item.get("link"), str):
+                links.append(item["link"].strip())
+        total_pages = int(headers.get("X-WP-TotalPages") or headers.get("x-wp-totalpages") or "1")
+        if page >= total_pages:
+            break
+        page += 1
+    return list(dict.fromkeys(links))
+
+
+def discover_from_wp_api() -> tuple[list[str], list[str]]:
+    """Return (movie_urls, tvshow_urls) from the WordPress REST API.
+
+    Catches published movies/series excluded from Yoast XML sitemaps (e.g. noindex).
+    """
+    return _discover_wp_endpoint("movie"), _discover_wp_endpoint("tv_show")
+
+
+def discover_all() -> tuple[list[str], list[str]]:
+    """Combine XML sitemaps and WordPress REST API discovery."""
+    movie_urls: list[str] = []
+    tvshow_urls: list[str] = []
+    errors: list[str] = []
+
+    try:
+        sm_movies, sm_shows = discover_from_sitemaps()
+        movie_urls.extend(sm_movies)
+        tvshow_urls.extend(sm_shows)
+    except Exception as exc:
+        errors.append(f"sitemaps: {exc}")
+        print(f"[discover] WARNING sitemap discovery failed: {exc}", file=sys.stderr)
+
+    try:
+        wp_movies, wp_shows = discover_from_wp_api()
+        movie_urls.extend(wp_movies)
+        tvshow_urls.extend(wp_shows)
+    except Exception as exc:
+        errors.append(f"wp_api: {exc}")
+        print(f"[discover] WARNING WP REST API discovery failed: {exc}", file=sys.stderr)
+
+    if not movie_urls and not tvshow_urls and errors:
+        raise RuntimeError("Discovery failed: " + "; ".join(errors))
+
+    return list(dict.fromkeys(movie_urls)), list(dict.fromkeys(tvshow_urls))
+
+
 def discover_from_page(url: str) -> tuple[list[str], list[str]]:
     """Discover /movie/ and /tv-show/ links from a single HTML page (e.g. homepage)."""
     html_text = fetch_text(url)
@@ -610,7 +684,7 @@ def main() -> int:
     if args.from_home:
         movie_urls, tvshow_urls = discover_from_page(HOME_URL)
     else:
-        movie_urls, tvshow_urls = discover_from_sitemaps()
+        movie_urls, tvshow_urls = discover_all()
 
     if args.only == "series":
         movie_urls = []
