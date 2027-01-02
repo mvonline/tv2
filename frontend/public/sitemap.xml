@@ -1813,6 +1813,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://tv2.vafa.one/watch/turkish-entertainment-tv/tvnet/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://tv2.vafa.one/watch/turkish-kids-tv/trt-cocuk/</loc>
     <lastmod>2027-01-02</lastmod>
     <changefreq>daily</changefreq>
