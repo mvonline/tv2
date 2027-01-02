@@ -298,7 +298,6 @@
 - [Marjaeyat TV (Eng)](<https://tv2.vafa.one/watch/religion-english-tv/marjaeyat-tv-eng/>)
 - [Activa TV](<https://tv2.vafa.one/watch/spanish-entertainment-tv/activa-tv-honduras/>)
 - [Varzish TV](<https://tv2.vafa.one/watch/tajik/varzish-tv/>)
-- [TVNET](<https://tv2.vafa.one/watch/turkish-entertainment-tv/tvnet/>)
 - [TRT Cocuk](<https://tv2.vafa.one/watch/turkish-kids-tv/trt-cocuk/>)
 - [Sat7-Turk](<https://tv2.vafa.one/watch/turkish-religious-tv/sat7-turk/>)
 - [FIFA+](<https://tv2.vafa.one/watch/iptv/sport-live-tv/fifa-plus/>)
